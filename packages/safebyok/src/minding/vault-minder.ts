@@ -32,7 +32,7 @@ type Told<AnswerT> = Readonly<{ answer: AnswerT, refusal: Errors.VaultError | nu
 
 /** A vaultDB's verbs over another vaultDB, for one bank, telling its listeners each record it learns of that is news, in order.
  * It learns of the records each answer carries, of what the wrapped vaultDB's watch notifies, and of the events a device database rings, handed to its `receive`.
- * It makes a car for each Thing it learns of a record of, by its modelkind and labelpath, for as long as it lives: {@link carAt}. The car's `receive` says what is news,
+ * It makes a car for each Thing it learns of a record of, and for each root at {@link ensureRootCars}, by its modelkind and labelpath, for as long as it lives: {@link carAt}. The car's `receive` says what is news,
  * and the car has the Thing, what a write over it cites, how far it has been seen, and the refusal it last threw at a record.
  * It builds the bank's asks, and its once verbs send them, each answering only once its records have been told.
  * It watches the wrapped vaultDB from its `connect` to its `disconnect`. A record it learns of while no one listens still
@@ -51,7 +51,7 @@ export class VaultMinder<ThingT extends ReceivingThing = ReceivingThing> impleme
   /** The bank that makes each cached Thing. */
   readonly #bank: CarBank<ThingT>
   // Cached per kind, as the datastore has a table per kind: a bank labelled `box` has its gate and its root box at one labelpath.
-  /** The car of each Thing a record was learned of, by its modelkind, then its labelpath. */
+  /** The car of each Thing a record was learned of, and of each root {@link ensureRootCars} was asked for, by its modelkind, then its labelpath. */
   readonly #cars: Readonly<Record<Thingkind, Map<Labelpath, ThingCar<ThingT>>>> = { gate: new Map(), box: new Map() }
   readonly #listenings = new Set<Listening>()
   /** The `banktok` of the newest answer that read the bank, for a notice or an event rung that carries the void banktok: the void banktok until one has. */
@@ -341,7 +341,7 @@ export class VaultMinder<ThingT extends ReceivingThing = ReceivingThing> impleme
 
   // == [Reading]: thingAt, carAt, ensureRootCars
 
-  /** The Thing at `scoped`, in this vaultDB's bank, or undefined where no record of it has been learned of. The same object across records and lives. */
+  /** The Thing at `scoped`, in this vaultDB's bank, or undefined where no record of it has been learned of and it is no root {@link ensureRootCars} made a car for. The same object across records and lives. */
   thingAt(scoped: ThingScope): ThingT | undefined { return this.carAt(scoped)?.thing }
 
   /** The car of the Thing at `scoped`: what a write over it cites, how far it has been seen, and the refusal it last threw at a record; or undefined where {@link thingAt} is.
