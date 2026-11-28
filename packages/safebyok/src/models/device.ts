@@ -17,9 +17,8 @@ import type { VaultDB } from '../storage/vault-db'
 import type { DeviceDB } from '../storage/device-db'
 import { MemoryDeviceDB } from '../storage/memory-device-db'
 import { DeviceDBChecks } from '../shapes/shapes-device-db'
-import { type ActualRoots, rootScopesOf } from '../shapes/shapes-asks'
+import type { ActualRoots } from '../shapes/shapes-asks'
 import { VaultMinder } from '../minding/vault-minder'
-import type { ThingCar } from '../minding/thing-car'
 import { type Modelkind, ThingChecks } from '../shapes/shapes-thing'
 import * as Phrases from '../phrases'
 import * as Throwers from '../refusals/throwers'
@@ -348,10 +347,10 @@ export class Device {
    */
   inspectable(): MaskedView {
     if (this.#userid === null) { return EmptyMaskedView }
-    const { scope, vaultMinder } = this.#bank
+    const { gate, root } = this.#bank.demandVaultMinder().ensureRootCars()
     return {
-      bankTSQ:  rootCarsOf(scope, vaultMinder).flatMap((car) => car?.inspectable() ?? []),
-      vaultTSQ: this.#vaultTSQ?.inspectable() ?? [],
+      bankTSQ:  [gate.inspectable(), root.inspectable()],
+      vaultTSQ: this.vaultTSQ.inspectable(),
       lease:    this.#bank.inspectable(),
     }
   }
@@ -406,7 +405,7 @@ function guardOnLifecycle(onLifecycle: LifecycleHandler): GuardedLifecycleHandle
 }
 // --
 
-// == [Helpers]: millisOf, softlockMillisOf, checkSecureContext, isUnbornIn, rootCarsOf
+// == [Helpers]: millisOf, softlockMillisOf, checkSecureContext, isUnbornIn
 
 // A host's Infinity minutes, for never, becomes ForeverMillis: past the entrypoint, nothing is infinite.
 /** `minutes` in milliseconds, capped at `ForeverMillis`, or `fallback` for none. */
@@ -426,12 +425,6 @@ function checkSecureContext(): void {
 // A root's tombstone is unborn as its shell is, since a birth writes over either: a live root box beside a gate not live is broken.
 /** True where `roots` have no live gate, and no live root box: the bank is unborn. */
 function isUnbornIn({ gate, root }: ActualRoots): boolean { return (gate.am !== 'a') && (root.am !== 'a') }
-
-/** The car `vaultMinder` has of each of `scope`'s bank's roots, undefined for none or for no VaultMinder */
-function rootCarsOf(scope: BankScope, vaultMinder: VaultMinder | null): (ThingCar | undefined)[] {
-  const scopes = rootScopesOf(scope)
-  return [vaultMinder?.carAt(scopes.gate), vaultMinder?.carAt(scopes.root)]
-}
 
 // --
 

@@ -300,7 +300,7 @@ describe("useGate over the bank's gate Thing", () => {
     const { container } = render(TH.providerTreeOf(world, <GateProbe />, { userid: TH.ProviderUser }))
     await waitFor(() => { expect(header).to.be.null })
     // The VaultMinder freezes, so the spy goes on its class, counting the giver's device's calls alone.
-    const { vaultMinder } = world._cheat_device().bank
+    const vaultMinder = world._cheat_device().bank.demandVaultMinder()
     const get = vi.spyOn(VaultMinder.prototype, 'tryGetThing')
     onTestFinished(() => { get.mockRestore() })
     const other = LeanTH.makeDevice({}, { vaultDB: world.vaultDB })

@@ -194,9 +194,9 @@ describe("the provider", () => {
     await waitFor(() => { expect(result.current).to.eq('locked') })
     const device = world._cheat_device()
     await act(() => device.bank.gate.unlock({ passphraseCleartext: Passphrase }))
-    expect([result.current, device.bank.vaultMinder?.isWatching]).to.deep.equal(['unlocked', true])
+    expect([result.current, device.bank.demandVaultMinder().isWatching]).to.deep.equal(['unlocked', true])
     unmount()
-    expect([device.bank.getSnapshot().stage, device.bank.vaultMinder?.isWatching, device.isEnabled]).to.deep.equal(['locked', false, true])
+    expect([device.bank.getSnapshot().stage, device.bank.demandVaultMinder().isWatching, device.isEnabled]).to.deep.equal(['locked', false, true])
   })
 
   it("leaves the calls that are not hooks refusing once it unmounts, ending nothing", async () => {
@@ -272,7 +272,7 @@ describe("useBank, as the roots land", () => {
       return <p>{stage}</p>
     }
     render(TH.providerTreeOf(world, <StageProbe />, { userid: TH.ProviderUser }))
-    await waitFor(() => { expect(world._cheat_device().bank.vaultMinder).to.not.be.null })
+    await waitFor(() => { expect(() => world._cheat_device().bank.demandVaultMinder()).to.not.throw() })
     world._cheat_device().bank.demandVaultMinder().listen({ hear: (event) => { heard.push(event.labelpath) }, onBadNews: noop })
     release()
     await screen.findByText('locked')

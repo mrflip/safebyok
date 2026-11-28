@@ -8,6 +8,7 @@ import { Box } from '../../src/models/box'
 import type { Device } from '../../src/models/device'
 import { Gate } from '../../src/models/gate'
 import { Lease } from '../../src/models/lease'
+import { VaultMinder } from '../../src/minding/vault-minder'
 import * as Throwers from '../../src/refusals/throwers'
 import { Lifeseq } from '../../src/shapes/primitives'
 import { type BadNews, type DeviceEvent, type DeviceOpts, type LifecycleHandler, type Lifecyclekind, type BankSnapshot, PendingBank, bankStageVals, leasekindVals } from '../../src/shapes/shapes-bankish'
@@ -74,8 +75,8 @@ describe("bank.gate, bank.rootBox, bank.banktok and bank.scope", () => {
   it("are the gate and root box its VaultMinder caches, and the banktok of its gate", async () => {
     const { device, bank, gateRecord } = await TH.buildBornBank()
     expect(device.bank).to.equal(bank)
-    expect(bank.gate).to.equal(bank.vaultMinder!.thingAt(TH.GateScope))
-    expect(bank.rootBox).to.deep.equal(bank.vaultMinder!.thingAt(TH.RootScope)!.pickle())
+    expect(bank.gate).to.equal(bank.demandVaultMinder().thingAt(TH.GateScope))
+    expect(bank.rootBox).to.deep.equal(bank.demandVaultMinder().thingAt(TH.RootScope)!.pickle())
     expect(bank.banktok).to.equal(gateRecord.banktok).and.equal(TH.FirstBanktok)
     expect(bank.gate.stamp).to.deep.include(TH.WorldGateLife)
     expect(bank.scope).to.deep.equal(device.scope)
@@ -97,9 +98,10 @@ describe("bank.gate, bank.rootBox, bank.banktok and bank.scope", () => {
 })
 
 describe("bank.demandVaultMinder()", () => {
-  it("answers the VaultMinder its signin was handed", async () => {
+  it("answers the VaultMinder its signin was handed, which caches its gate", async () => {
     const { bank } = await signedInDevice()
-    expect(bank.demandVaultMinder()).to.equal(bank.vaultMinder)
+    expect(bank.demandVaultMinder()).to.be.instanceOf(VaultMinder)
+    expect(bank.demandVaultMinder().thingAt(TH.GateScope)).to.equal(bank.gate)
   })
 
   it("refuses before signin", () => {

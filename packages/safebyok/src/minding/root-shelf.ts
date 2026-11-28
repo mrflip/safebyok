@@ -8,7 +8,6 @@ import type { BankScope } from '../shapes/shapes-stamps'
 import { type ThingRecord, ThingFormat } from '../shapes/shapes-thing'
 import type { ReadTc } from '../shapes/shapes-vault-event'
 import { VacantReadTc } from '../storage/agerank'
-import type { Bank } from '../models/bank'
 import type { VaultMinder } from './vault-minder'
 
 // == [The shelf]: guardRootShelf, peekRoots, stowRoots
@@ -33,14 +32,14 @@ export function peekRoots(shelf: RootShelf, scope: BankScope): readonly unknown[
   return roots ?? []
 }
 
-/** Put `bank`'s two roots on `shelf` as those of the bank at `scope`, each beside when it was read, where each is live; otherwise remove what the shelf has of the bank. */
-export function stowRoots(shelf: RootShelf, scope: BankScope, bank: Bank): void {
-  const { vaultMinder } = bank
-  if ((vaultMinder === null) || (! bank.areRootsLive)) {
+/** Put the two roots `vaultMinder` caches on `shelf` as those of the bank at `scope`, each beside when it was read, where each is live; otherwise remove what the shelf has of the bank. */
+export function stowRoots(shelf: RootShelf, scope: BankScope, vaultMinder: VaultMinder): void {
+  if (! vaultMinder.areRootsLive) {
     shelf.removeItem(shelfCkeyOf(scope))
     return
   }
-  const roots: ShelvedRoots = [shelvedRootOf(bank.gate.pickle(), vaultMinder), shelvedRootOf(bank.rootBox, vaultMinder)]
+  const { gate, root } = vaultMinder.cachedRoots
+  const roots: ShelvedRoots = [shelvedRootOf(gate, vaultMinder), shelvedRootOf(root, vaultMinder)]
   shelf.setItem(shelfCkeyOf(scope), shelvedOf(roots))
 }
 // --

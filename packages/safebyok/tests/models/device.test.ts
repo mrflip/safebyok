@@ -49,7 +49,7 @@ describe("Device.make(record, opts)", () => {
   it("makes an enabled device of the record's banklabel, nobody signed in", () => {
     const device = TH.makeDevice({ userid: null })
     expect(device).to.include({ banklabel: TH.WorldScope.banklabel, userid: null })
-    expect(device.bank.areRootsLive).to.be.false
+    TH.expectSyncRefusal(() => device.bank.areRootsLive, 'need_user')
     expect(device.bank.getSnapshot()).to.equal(SignedOutBank)
     expect(device.isEnabled).to.be.true
     expect(device.demandEnabled()).to.equal(device)
@@ -313,7 +313,7 @@ describe("a device's root shelf", () => {
     const [version, ...roots] = shelvedOf(rootShelf)
     expect(version).to.eq(`roots-tc-${ThingFormat}`)
     const records = [bank.gate.pickle(), bank.rootBox]
-    expect(roots).to.deep.equal(records.map((record) => ({ record, read_tc: device.bank.vaultMinder!.carAt(record)!.read_tc })))
+    expect(roots).to.deep.equal(records.map((record) => ({ record, read_tc: device.bank.demandVaultMinder().carAt(record)!.read_tc })))
     expect(roots.map((root) => (root as { read_tc: string }).read_tc)).to.not.include(VacantReadTc)
   })
 
@@ -348,10 +348,10 @@ describe("a device's root shelf", () => {
     const tryGetBank = vi.spyOn(born.device.vaultDB, 'tryGetBank')
     const signingIn   = device.signin(TH.WorldScope.userid)
     const things      = [device.bank.gate.pickle(), device.bank.rootBox]
-    expect(things.map((thing) => device.bank.vaultMinder!.carAt(thing)!.read_tc)).to.deep.equal([earlier, earlier])
+    expect(things.map((thing) => device.bank.demandVaultMinder().carAt(thing)!.read_tc)).to.deep.equal([earlier, earlier])
     await signingIn
     const { read_tc } = await tryGetBank.mock.results[0]!.value as GetBankAnswer
-    expect(things.map((thing) => device.bank.vaultMinder!.carAt(thing)!.read_tc)).to.deep.equal([read_tc, read_tc])
+    expect(things.map((thing) => device.bank.demandVaultMinder().carAt(thing)!.read_tc)).to.deep.equal([read_tc, read_tc])
     expect(shelvedOf(rootShelf).slice(1)).to.deep.equal(shelved.map(({ record }) => ({ record, read_tc })))
   })
 
@@ -374,8 +374,8 @@ describe("a device's root shelf", () => {
     void device.signin(TH.WorldScope.userid)
     await TH.eventually(() => onBadNews.mock.calls.length === 1)
     expect((onBadNews.mock.calls[0]![0] as BadNews).news).to.include({ refusalkind: 'bad_record' })
-    expect(device.bank.vaultMinder!.thingAt(TH.RootScope)?.pickle()).to.deep.equal(rootBox.record)
-    expect(device.bank.vaultMinder!.thingAt(TH.GateScope)?.pickle()).to.deep.equal(TH.gateShellOf())
+    expect(device.bank.demandVaultMinder().thingAt(TH.RootScope)?.pickle()).to.deep.equal(rootBox.record)
+    expect(device.bank.demandVaultMinder().thingAt(TH.GateScope)?.pickle()).to.deep.equal(TH.gateShellOf())
     expect(device.bank.getSnapshot().stage).to.eq('starting')
   })
 

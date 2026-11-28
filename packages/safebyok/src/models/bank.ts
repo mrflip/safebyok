@@ -37,12 +37,12 @@ export type SomeThing = Gate | Box
  * While connected, its lease is the one its device's deviceDB has, which every tab given that deviceDB shares: an unlock, a renewal or a lock in one tab reaches the rest.
  */
 export class Bank {
-  // == [Props]: #device, #vaultMinder, #lease, #unlockWait, #isConnected, #unlisten, #janitor, #lastErr, #vaults, #snapshot, #subscribers, #getSnapshot, #subscribe, #bulletproofCallback
+  // == [Props]: #device, #vaultMinderGiven, #lease, #unlockWait, #isConnected, #unlisten, #janitor, #lastErr, #vaults, #snapshot, #subscribers, #getSnapshot, #subscribe, #bulletproofCallback
 
   readonly #device: Device
 
-  /** The VaultMinder of the signed-in user's bank, from `signin`; null until then. */
-  #vaultMinder: VaultMinder | null = null
+  /** The VaultMinder of the signed-in user's bank, from `signin`; null until then. Code that runs once someone has signed in reads it through `#vaultMinder`. */
+  #vaultMinderGiven: VaultMinder | null = null
 
   /** The attached lease, null while locked. */
   #lease: Lease | null = null
@@ -81,10 +81,7 @@ export class Bank {
   })
   // --
 
-  // == [Getters]: vaultMinder, scope, gate, rootBox, banktok, leaseEndsAt, leaseLoggable, getSnapshot, subscribe, bulletproofCallback, device
-
-  /** The VaultMinder of the signed-in user's bank, as handed to {@link signin}, or null until then. */
-  get vaultMinder(): VaultMinder | null { return this.#vaultMinder }
+  // == [Getters]: scope, gate, rootBox, banktok, leaseEndsAt, leaseLoggable, getSnapshot, subscribe, bulletproofCallback, device
 
   /** This bank's scope: its `userid` and `banklabel`. Refuses `need_user` until someone signs in. */
   get scope(): BankScope { return this.#device.scope }
@@ -177,20 +174,24 @@ export class Bank {
 
   // The roots are seeded from the shelf before the bank listens for them, so that seeding does not put each root it peeked straight back on the shelf.
   /** Give this bank `vaultMinder`, the VaultMinder of the signed-in user's bank; where `shelf` is given, seed it from the roots on `shelf` and put the roots there as they change. A second call does nothing.
-   * With no shelf, the roots are stowed nowhere between page loads. The janitor starts, and where this bank is connected, the VaultMinder starts watching the vaultDB.
+   * With no shelf, the roots are stowed nowhere between page loads. The janitor starts unless the device is disabled, and where this bank is connected, the VaultMinder starts watching the vaultDB and the bank follows the lease the deviceDB has.
    */
   signin(vaultMinder: VaultMinder, shelf: RootShelf | null): void {
     Checks.signinArgs.parse({ vaultMinder, shelf })
-    if (this.#vaultMinder !== null) { return }
-    this.#vaultMinder = vaultMinder
+    if (this.#isSignedIn) { return }
+    this.#vaultMinderGiven = vaultMinder
     // The stage is `'starting'` before any root is received, the shelved ones included.
     this.align()
     if (shelf !== null) {
       this.#seedFromShelf(vaultMinder, shelf)
       this.#startShelving(vaultMinder, shelf)
     }
-    if (this.#isConnected) { this.#startWatch() }
-    this.#startJanitor()
+    // Each root received follows the stored lease while connected (#hearRoot): until one is, there is no gate to follow it under.
+    if (this.#isConnected) {
+      this.#startWatch()
+      this.#startListening()
+    }
+    if (this.isEnabled) { this.#startJanitor() }
     this.align()
   }
 
@@ -208,7 +209,7 @@ export class Bank {
   /** Stow this bank's roots on `shelf` each time `vaultMinder` delivers an item event of a root. */
   #startShelving(vaultMinder: VaultMinder, shelf: RootShelf): void {
     const hear = this.#bulletproofCallback((event: VaultEvent) => {
-      if ((event.eventkind === 'item') && this.#isRootScope(event)) { stowRoots(shelf, this.#device.scope, this) }
+      if ((event.eventkind === 'item') && this.#isRootScope(event)) { stowRoots(shelf, this.#device.scope, vaultMinder) }
     })
     // A refused record goes to every listener's onBadNews, and the vault TSQ's tells the device: this one tells nothing.
     vaultMinder.listen({ hear, onBadNews: noop })
@@ -340,7 +341,7 @@ export class Bank {
   }
   // --
 
-  // == [Locking and connecting]: lock, connect, disconnect, disable, hostVault, #startWatch, #startListening, #stopListening
+  // == [Locking and connecting]: lock, connect, disconnect, disable, hostVault, #startWatch, #stopWatch, #startListening, #stopListening
 
   // #lock-is-intent: a lock asks the user again at the next promptable action, and is not an alarm. A seal under way
   // finishes; an unseal under way returns no cleartext.
@@ -353,16 +354,18 @@ export class Bank {
   }
 
   // The watch starts before the vaults hear it, so that what a vault refetches as it connects is fetched under the watch.
-  /** Start this bank's watch and listeners, and adopt the lease the deviceDB has. Never throws.
+  /** Start this bank's watch and listeners, and adopt the lease the deviceDB has: at once where someone has signed in, else from {@link signin}. Never throws.
    * A call once the device is disabled does nothing.
    * What the host's vaultDB or deviceDB throws goes to the device's `onBadNews`; a later call, or the janitor's next tick, starts the watch again. A call while the watch runs leaves it running.
    */
   connect(): this {
     if (! this.isEnabled) { return this }
     this.#isConnected = true
-    this.#startWatch()
-    this.#startListening()
-    void this.#followStored()
+    if (this.#isSignedIn) {
+      this.#startWatch()
+      this.#startListening()
+      void this.#followStored()
+    }
     for (const vault of this.#vaults) { vault.connect() }
     return this
   }
@@ -378,7 +381,7 @@ export class Bank {
     this.#dropLease()
     this.#stopListening()
     for (const vault of this.#vaults) { vault.disconnect() }
-    try { this.#vaultMinder?.disconnect() } catch (err) { this.#device.tellBadNews([err]) }
+    if (this.#isSignedIn) { this.#stopWatch() }
     return this
   }
 
@@ -400,10 +403,14 @@ export class Bank {
     if (this.#isConnected) { vault.connect() }
   }
 
-  /** Start the VaultMinder's watch, where someone has signed in. */
+  /** Start the VaultMinder's watch, where it is not running, telling the device's `onBadNews` what the vaultDB throws */
   #startWatch(): void {
-    if (this.#vaultMinder === null) { return }
     try { this.#vaultMinder.connect(() => { this.#device.announce({ kind: 'watch_ended' }) }) } catch (err) { this.#device.tellBadNews([err]) }
+  }
+
+  /** Stop the VaultMinder's watch, where it runs, telling the device's `onBadNews` what the vaultDB throws */
+  #stopWatch(): void {
+    try { this.#vaultMinder.disconnect() } catch (err) { this.#device.tellBadNews([err]) }
   }
 
   /** Follow the lease the deviceDB has each time any tab stows one, where the listener is not running already, telling the device's `onBadNews` what the deviceDB throws */
@@ -491,9 +498,8 @@ export class Bank {
   // == [The janitor]: #startJanitor, #stopJanitor, #tidy, #lockPastLeaseEnd, #tidyConnected, #isGateStale, #refreshRoots
   // It runs from sign-in until the device is disabled, connected or not: a lease unlocked while disconnected still ends.
 
-  /** Start the janitor, which tidies every `janitorMillis` of the device, unless the device is disabled; a second call does nothing */
+  /** Start the janitor, which tidies every `janitorMillis` of the device */
   #startJanitor(): void {
-    if ((this.#janitor !== null) || ! this.isEnabled) { return }
     this.#janitor = setInterval(() => { this.#tidy() }, Math.min(this.#device.janitorMillis, MaxTimerMillis))
   }
 
@@ -526,7 +532,7 @@ export class Bank {
 
   /** Start the VaultMinder's watch where it is not running, and get the roots again where the gate is stale */
   #tidyConnected(): void {
-    if (! this.demandVaultMinder().isWatching) { this.#startWatch() }
+    this.#startWatch()
     if (this.#isGateStale()) { void this.#refreshRoots() }
   }
 
@@ -537,7 +543,7 @@ export class Bank {
   /** Get the gate and the root box from the vaultDB, past anything cached here, telling the device's `onBadNews` of a refusal */
   async #refreshRoots(): Promise<void> {
     try {
-      const answer = await this.demandVaultMinder().tryGetBankOnce()
+      const answer = await this.#vaultMinder.tryGetBankOnce()
       if (! answer.ok) { this.#device.tellBadNews([answer.err]) }
     } catch (err) {
       this.#device.tellBadNews([err])
@@ -555,7 +561,7 @@ export class Bank {
    */
   async stats(): Promise<VaultStats> {
     this.demandEnabled()
-    return Outcome.valOf(await this.demandVaultMinder().tryStatsOnce())
+    return Outcome.valOf(await this.#vaultMinder.tryStatsOnce())
   }
 
   /** {@link stats}, resolving an `Outcome` instead of throwing. */
@@ -590,7 +596,7 @@ export class Bank {
   }
   // --
 
-  // == [Guards]: isEnabled, endCause, isLocked, isSoftlocked, isUnlocked, isUnlockWanted, areRootsLive, demandEnabled, demandRootsLive, demandVaultMinder, demandLease, rootCars, rootBoxThing, isGateRead, isRootScope
+  // == [Guards]: isEnabled, endCause, isLocked, isSoftlocked, isUnlocked, isUnlockWanted, areRootsLive, demandEnabled, demandRootsLive, demandVaultMinder, isSignedIn, vaultMinder, demandLease, rootCars, rootBoxThing, isGateRead, isRootScope
 
   /** True until its device ends. */
   get isEnabled(): boolean { return this.endCause === null }
@@ -615,8 +621,8 @@ export class Bank {
   /** True while a call waits in {@link ensureUnlocked}: render the unlock form while it is. */
   get isUnlockWanted(): boolean { return this.#unlockWait !== null }
 
-  /** True while the gate and the root box each model a live record. False until someone signs in. */
-  get areRootsLive(): boolean { return (this.#vaultMinder !== null) && isLive(this.gate) && isLive(this.#rootBoxThing()) }
+  /** True while the gate and the root box each model a live record ({@link VaultMinder.areRootsLive}). Refuses `need_user` until someone signs in. */
+  get areRootsLive(): boolean { return this.#vaultMinder.areRootsLive }
 
   /** Throw unless {@link isEnabled}. */
   demandEnabled(): this {
@@ -633,10 +639,16 @@ export class Bank {
     return this
   }
 
-  /** Demand that someone has signed in, and return the {@link vaultMinder}. */
-  demandVaultMinder(): VaultMinder {
-    if (this.#vaultMinder === null) { throw Throwers.needUser() }
-    return this.#vaultMinder
+  /** The VaultMinder of the signed-in user's bank, as handed to {@link signin}. Refuses `need_user` until someone signs in. */
+  demandVaultMinder(): VaultMinder { return this.#vaultMinder }
+
+  /** True from {@link signin} on: what each lifecycle verb asks, once, to start or stop what runs only for a signed-in user */
+  get #isSignedIn(): boolean { return this.#vaultMinderGiven !== null }
+
+  /** The VaultMinder of the signed-in user's bank, which refuses `need_user` until {@link signin}: the one place that knows it can be absent */
+  get #vaultMinder(): VaultMinder {
+    if (this.#vaultMinderGiven === null) { throw Throwers.needUser() }
+    return this.#vaultMinderGiven
   }
 
   /** The attached lease. Demands that the bank is enabled and unlocked. */
@@ -646,10 +658,10 @@ export class Bank {
     return this.#lease
   }
 
-  /** The cars of the gate and the root box in the {@link vaultMinder}. Demands that someone has signed in. */
-  #rootCars(): ReturnType<VaultMinder['ensureRootCars']> { return this.demandVaultMinder().ensureRootCars() }
+  /** The cars of the gate and the root box in the VaultMinder. Refuses `need_user` until someone signs in. */
+  #rootCars(): ReturnType<VaultMinder['ensureRootCars']> { return this.#vaultMinder.ensureRootCars() }
 
-  /** The root box's Thing: the same object from sign-in on, modelling the shell until a root box is stored. Demands that someone has signed in. */
+  /** The root box's Thing: the same object from sign-in on, modelling the shell until a root box is stored. Refuses `need_user` until someone signs in. */
   #rootBoxThing(): Box {
     const { thing } = this.#rootCars().root
     if (! (thing instanceof Box)) { throw Throwers.rootOfOtherKind() }
