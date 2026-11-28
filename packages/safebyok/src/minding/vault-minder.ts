@@ -244,7 +244,7 @@ export class VaultMinder<ThingT extends ReceivingThing = ReceivingThing> impleme
   }
   // --
 
-  // == [Asks]: makeGetAsk, makeListAsk, makePutAsk, makeDelAsk, knownRoots, cachedRoots, #cachedAt, #bankFields
+  // == [Asks]: makeGetAsk, makeListAsk, makePutAsk, makeDelAsk, knownRoots, cachedRoots, areRootsLive, #cachedAt, #bankFields
   // Each adds this bank's scope, banktok and track to the draft, `getAskOf` and its siblings add the op and default
   // flags, and the verb checks the ask. A bank whose gate is not yet known to be stored, such as at sign-in or before its
   // first birth, has asks with the void banktok, which only a get may carry, and a root not yet known to be stored is
@@ -279,6 +279,12 @@ export class VaultMinder<ThingT extends ReceivingThing = ReceivingThing> impleme
   get cachedRoots(): ActualRoots {
     const scopes = rootScopesOf(this.#scope)
     return { gate: this.#cachedAt(scopes.gate) as ActualRoots['gate'], root: this.#cachedAt(scopes.root) as ActualRoots['root'] }
+  }
+
+  /** True while each of this bank's {@link cachedRoots} is live: its gate and its root box. */
+  get areRootsLive(): boolean {
+    const { gate, root } = this.cachedRoots
+    return (gate.am === 'a') && (root.am === 'a')
   }
 
   /** The record of the Thing at `scope`, or the shell there where there is no Thing */

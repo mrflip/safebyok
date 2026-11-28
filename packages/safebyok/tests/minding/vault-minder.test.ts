@@ -704,6 +704,21 @@ describe("VaultMinder.ensureRootCars()", () => {
   })
 })
 
+describe("VaultMinder.areRootsLive", () => {
+  it("is false until both roots are live: of the shells, and of a live gate alone", () => {
+    const { vaultDB } = sortedOverQuietMemory()
+    expect(vaultDB.areRootsLive).to.be.false
+    vaultDB.receive(rungOf(TH.gateThingOf()))
+    expect(vaultDB.areRootsLive).to.be.false
+  })
+
+  it("is true once a birth's gate and root box are received", async () => {
+    const { vaultDB } = sortedOverQuietMemory()
+    await vaultDB.tryBirthBank(TH.birthBankAskOf())
+    expect(vaultDB.areRootsLive).to.be.true
+  })
+})
+
 describe("VaultMinder.carAt(scoped)", () => {
   it("has the refusal its Thing last threw at a record, and when, and clears it at a record taken, keeping when", async () => {
     const { vaultDB, inner } = refusingOverQuietMemory()
