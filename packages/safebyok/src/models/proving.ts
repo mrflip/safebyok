@@ -119,7 +119,7 @@ export abstract class Proving<HeaderT extends WayinHeader = WayinHeader> {
     const leaseKey = await Crypto.makeLeaseKey()
     const bank_key_lease_wrapped = await Crypto.wrapKeyUnder(leaseKey, bankKey, Crypto.cipherCtx(granted, 'bank_key_lease_wrapped'))
     const ends_at = Math.min(proved_at + device.leaseMillis, ConstsX.FarFuture)
-    return Lease.make({ ...revision, ...granted, lease_key: leaseKey, bank_key_lease_wrapped, ends_at, gate_revseq: gateRevision.revseq }, { bank, gateLife: gateRevision })
+    return Lease.make({ ...revision, ...granted, lease_key: leaseKey, bank_key_lease_wrapped, ends_at, gate_revseq: gateRevision.revseq }, { bank, gate: gateRevision })
   }
 
   /** The wayin of this proving's header, with `bankKey` wrapped under its wayinKey */
@@ -178,28 +178,28 @@ export class PassphraseProving extends Proving<PassphraseWayinHeader> {
     return new PassphraseProving(args.parts, args.opts)
   }
 
-  /** Build a proving for a new passphrase wayin of the gate in its life `gateLife`, under a fresh salt.
+  /** Build a proving for a new passphrase wayin of `gate`, in the life it has now, under a fresh salt.
    * Throws `weak_passphrase` if the strength checker judges the passphrase weak.
    */
-  static async buildNovel(device: ProvingDevice, gateLife: GateLife, passphraseCleartext: GX.PassphraseCleartext): Promise<PassphraseProving> {
-    const { gateLife: gateLifeChecked, passphraseClear: typed } = Checks.passphraseNovelArgs.parse({ device, gateLife, passphraseClear: passphraseCleartext })
-    const verdict = await super.judgeStrength(device, gateLifeChecked, typed)
+  static async buildNovel(device: ProvingDevice, gate: GateLife, passphraseCleartext: GX.PassphraseCleartext): Promise<PassphraseProving> {
+    const { gate: gateLife, passphraseClear: typed } = Checks.passphraseNovelArgs.parse({ device, gate, passphraseClear: passphraseCleartext })
+    const verdict = await super.judgeStrength(device, gateLife, typed)
     if (! verdict.strong) { throw Throwers.weakPassphrase(verdict.reason) }
-    const header = mintPassphraseHeader(device, await device.ensureDevicetok(gateLifeChecked.userid))
+    const header = mintPassphraseHeader(device, await device.ensureDevicetok(gateLife.userid))
     const wayinKey = await passphraseKeyOf(device.keyDeriver, typed, Crypto.fromB64(header.salt_b64))
-    return this.make({ gateLife: gateLifeChecked, header, stored: null }, { wayinKey })
+    return this.make({ gateLife, header, stored: null }, { wayinKey })
   }
 
   /** Build the proving of `gate`'s passphrase wayin from `passphraseCleartext`.
    * Throws `wrong_passphrase` if the passphrase is not that wayin's.
    */
   static async buildStored(device: ProvingDevice, gate: ProvableGate, passphraseCleartext: GX.PassphraseCleartext): Promise<PassphraseProving> {
-    const { gate: { life, wayins }, passphraseClear: typed } = Checks.passphraseStoredArgs.parse({ device, gate, passphraseClear: passphraseCleartext })
-    const { main } = wayins
+    const { gate: provable, passphraseClear: typed } = Checks.passphraseStoredArgs.parse({ device, gate, passphraseClear: passphraseCleartext })
+    const { main } = provable.wayins
     const { bank_key_wayin_wrapped: _wrapped, ...header } = main
     if (header.key_deriver_label !== device.keyDeriver.key_deriver_label) { throw Throwers.unknownKeyDeriver() }
     const wayinKey = await passphraseKeyOf(device.keyDeriver, typed, Crypto.fromB64(header.salt_b64))
-    const proving = this.make({ gateLife: life, header, stored: Wayin.make(main) }, { wayinKey })
+    const proving = this.make({ gateLife: provable, header, stored: Wayin.make(main) }, { wayinKey })
     await proving.checkUnwraps(Throwers.wrongPassphrase)
     return proving
   }
@@ -216,26 +216,26 @@ export class PasskeyProving extends Proving<PasskeyWayinHeader> {
     return new PasskeyProving(args.parts, args.opts)
   }
 
-  /** Build a proving for a new passkey wayin of the gate in its life `gateLife`. */
-  static async buildNovel(device: ProvingDevice, gateLife: GateLife, passkeyCleartext: GX.PasskeyAnswer): Promise<PasskeyProving> {
-    const { gateLife: gateLifeChecked, passkeyClear: answer } = Checks.passkeyNovelArgs.parse({ device, gateLife, passkeyClear: passkeyCleartext })
-    const header = mintPasskeyHeader(answer, await device.ensureDevicetok(gateLifeChecked.userid))
-    const wayinKey = await Crypto.deriveWrappingKey(answer.prfBytes, wayinCtxOf(gateLifeChecked, header))
-    return this.make({ gateLife: gateLifeChecked, header, stored: null }, { wayinKey })
+  /** Build a proving for a new passkey wayin of `gate`, in the life it has now. */
+  static async buildNovel(device: ProvingDevice, gate: GateLife, passkeyCleartext: GX.PasskeyAnswer): Promise<PasskeyProving> {
+    const { gate: gateLife, passkeyClear: answer } = Checks.passkeyNovelArgs.parse({ device, gate, passkeyClear: passkeyCleartext })
+    const header = mintPasskeyHeader(answer, await device.ensureDevicetok(gateLife.userid))
+    const wayinKey = await Crypto.deriveWrappingKey(answer.prfBytes, wayinCtxOf(gateLife, header))
+    return this.make({ gateLife, header, stored: null }, { wayinKey })
   }
 
   /** Build the proving of `gate`'s passkey wayin from `passkeyCleartext`.
    * Throws `wrong_passkey` if the answer is not from that wayin's passkey.
    */
   static async buildStored(gate: ProvableGate, passkeyCleartext: GX.PasskeyAnswer): Promise<PasskeyProving> {
-    const { gate: { life, wayins }, passkeyClear: { credential_id, prf_salt_b64, prfBytes } } = Checks.passkeyStoredArgs.parse({ gate, passkeyClear: passkeyCleartext })
-    const { passkey0 } = wayins
+    const { gate: provable, passkeyClear: { credential_id, prf_salt_b64, prfBytes } } = Checks.passkeyStoredArgs.parse({ gate, passkeyClear: passkeyCleartext })
+    const { passkey0 } = provable.wayins
     if (passkey0 === null) { throw Throwers.noPasskeyWayin() }
     const { bank_key_wayin_wrapped: _wrapped, ...header } = passkey0
     if (credential_id !== header.credential_id) { throw Throwers.otherPasskey() }
     if (prf_salt_b64 !== header.prf_salt_b64) { throw Throwers.otherPrfSalt() }
-    const wayinKey = await Crypto.deriveWrappingKey(prfBytes, wayinCtxOf(life, header))
-    const proving = this.make({ gateLife: life, header, stored: Wayin.make(passkey0) }, { wayinKey })
+    const wayinKey = await Crypto.deriveWrappingKey(prfBytes, wayinCtxOf(provable, header))
+    const proving = this.make({ gateLife: provable, header, stored: Wayin.make(passkey0) }, { wayinKey })
     await proving.checkUnwraps(Throwers.wrongPasskey)
     return proving
   }
@@ -344,8 +344,8 @@ const Checks = Validator.Checkers('bad_record', ({ obj, custom }) => {
     passphraseMakeArgs:   obj({ parts: provingParts.extend({ header: WayinChecks.passphraseWayinHeader.strict() }).strict().refine(isStoredOfHeader, Phrases.WayinOfOtherHeader), opts: GateishChecks.provingOpts }),
     passkeyMakeArgs:      obj({ parts: provingParts.extend({ header: WayinChecks.passkeyWayinHeader.strict() }).strict().refine(isStoredOfHeader, Phrases.WayinOfOtherHeader), opts: GateishChecks.provingOpts }),
     provingLeaseArgs:     obj({ bank: GateishChecks.leaseBank, cited: GateChecks.stamp }),
-    passphraseNovelArgs:  GX.passphraseNovelArgs.omit({ bank: true, gate: true }).extend({ gateLife: GateChecks.life, device: GateishChecks.provingDevice }),
-    passkeyNovelArgs:     GX.passkeyNovelArgs.omit({ bank: true, gate: true }).extend({ gateLife: GateChecks.life, device: GateishChecks.provingDevice }),
+    passphraseNovelArgs:  GX.passphraseNovelArgs.omit({ bank: true }).extend({ gate: GateChecks.life, device: GateishChecks.provingDevice }),
+    passkeyNovelArgs:     GX.passkeyNovelArgs.omit({ bank: true }).extend({ gate: GateChecks.life, device: GateishChecks.provingDevice }),
     passphraseStoredArgs: GX.passphraseStoredArgs.extend({ gate: GateChecks.provable, device: GateishChecks.provingDevice }),
     passkeyStoredArgs:    GX.passkeyStoredArgs.extend({ gate: GateChecks.provable }),
     strengthArgs:         GX.strengthArgs.extend({ scope: Stamps.StampChecks.bankScope, device: GateishChecks.provingDevice }),

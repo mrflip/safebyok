@@ -22,7 +22,7 @@ const PlainChecks = Validator.Checkers('bad_record', ({ obj, lit, oneof }) => {
     gateStamp:    thingStamp.extend({ modelkind: lit('gate'), labelpath: PerKindChecks.gateLabelpath }),
     boxStamp:     thingStamp.extend({ modelkind: lit('box'), labelpath: PerKindChecks.boxLabelpath }),
     wayinStamp:   gateLife.extend({ modelkind: lit('wayin'), label: oneof(['main', 'passkey0']) }),
-    provableGate: obj({ life: gateLife, wayins: PerKindChecks.wayins }),
+    provableGate: gateLife.extend({ wayins: PerKindChecks.wayins }),
   }
 })
 
@@ -40,7 +40,7 @@ export type BoxStamp     = Z.infer<typeof StampChecks.boxStamp>
  * The gate's revision is not in it, so a gate verb leaves every other wayin as it was.
  */
 export type WayinStamp   = Z.infer<typeof StampChecks.wayinStamp>
-/** A gate's life and its wayins: what a proving of a stored wayin is given. */
+/** A gate's life and its wayins, as a live gate record has them: what a proving of a stored wayin reads of the gate it is given. */
 export type ProvableGate = Z.infer<typeof StampChecks.provableGate>
 // --
 

@@ -84,7 +84,7 @@ async function leaseUnwraps({ lease_key, bank_key_lease_wrapped }: LiveOf<LeaseR
 async function passphraseWayin() {
   const { bank } = await TH.buildBornBank()
   const { bank_key_wayin_wrapped: wrapped, label, ...header } = bank.gate.wayins.main
-  const stamp = firstPartOf(wayinCtxOf(bank.gate.life, { ...header, label }))
+  const stamp = firstPartOf(wayinCtxOf(bank.gate, { ...header, label }))
   return { stamp, header, wrapped }
 }
 
@@ -107,7 +107,7 @@ describe("each ctx, byte for byte", () => {
     const { bank } = await TH.buildBornBank()
     const wayin = bank.gate.wayins.main
     const ctx = textBytes(`[${wayinStampText('main')},"bank_key_passphrase_wrapped",{"born_at":${String(wayin.born_at)},"devicetok":"${wayin.devicetok}","key_deriver_label":"${wayin.key_deriver_label}","salt_b64":"${wayin.salt_b64}","wayinkind":"passphrase"}]`)
-    expect(textOf(wayinCtxOf(bank.gate.life, wayin))).to.eq(textOf(ctx))
+    expect(textOf(wayinCtxOf(bank.gate, wayin))).to.eq(textOf(ctx))
     const wayinKey = await Crypto.importWrappingKeyBytes(await TH.testDeriver.deriveKeyBytes(TH.TestPassphrase, Crypto.fromB64(wayin.salt_b64)))
     expect(await Crypto.unwrapKeyUnder(wayinKey, wayin.bank_key_wayin_wrapped, ctx, CheckUsage)).to.be.instanceOf(CryptoKey)
   })
@@ -118,7 +118,7 @@ describe("each ctx, byte for byte", () => {
     const { bank } = await TH.buildBornBank({ passkeyCleartext: answer })
     const wayin = bank.gate.wayins.passkey0!
     const ctx = textBytes(`[${wayinStampText('passkey0')},"bank_key_passkey_wrapped",{"born_at":${String(wayin.born_at)},"credential_id":"${wayin.credential_id}","devicetok":"${wayin.devicetok}","prf_salt_b64":"${wayin.prf_salt_b64}","wayinkind":"passkey"}]`)
-    expect(textOf(wayinCtxOf(bank.gate.life, wayin))).to.eq(textOf(ctx))
+    expect(textOf(wayinCtxOf(bank.gate, wayin))).to.eq(textOf(ctx))
     const passkeyKey = await Crypto.deriveWrappingKey(prfBytes, ctx)
     expect(await Crypto.unwrapKeyUnder(passkeyKey, wayin.bank_key_wayin_wrapped, ctx, CheckUsage)).to.be.instanceOf(CryptoKey)
   })
@@ -238,7 +238,7 @@ async function twoLives() {
   const { device, bank, gateRecord, proving } = await TH.buildBornBank()
   const box = await device.vault!.sealBox(TH.boxShellOf(), { sidecar: TH.Sidecar }, { whisper: TH.Whisper })
   const { lease, record: leaseRecord } = await TH._cheat_grantedLease(proving, TH.fakeLeaseBankOf(), bank.gate.stamp)
-  const [life, main, bankKey, root] = [bank.gate.life, bank.gate.main, await TH._cheat_bankKeyOf(bank), bank.rootBox]
+  const [life, main, bankKey, root] = [bank.gate.stamp, bank.gate.main, await TH._cheat_bankKeyOf(bank), bank.rootBox]
   const [gateGone, rootGone] = [TH.gateTombOf(gateRecord), TH.boxTombOf(root)]
   await TH.expectGood(device.vaultDB.tryWriteThing(TH.delAskFor(gateRecord, gateGone)))
   await TH.expectGood(device.vaultDB.tryWriteThing(TH.delAskFor(root, rootGone)))
@@ -255,16 +255,16 @@ function withBanktokOf(life: GateLife, other: GateLife): GateLife { return { ...
 describe("a bank's next life", () => {
   it("is born after the tombstones, with the next lifeseq and a new banktok", async () => {
     const { life, reborn } = await twoLives()
-    expect(reborn.gate.life).to.deep.include({ lifepath: Lifeseq.ofLifenum(2) })
-    expect(reborn.gate.life.banktok).to.not.eq(life.banktok)
+    expect(reborn.gate.stamp).to.deep.include({ lifepath: Lifeseq.ofLifenum(2) })
+    expect(reborn.gate.stamp.banktok).to.not.eq(life.banktok)
   })
 
   it("will not unwrap a wayin of the life before under its gate's life, nor under the old life with only the banktok moved", async () => {
     const { life, main, reborn } = await twoLives()
     const secret = { passphrase: TH.TestPassphrase }
     await expect(TH._cheat_bankKeyBytesOf(life, main, secret)).resolves.to.be.instanceOf(Uint8Array)
-    await expect(TH._cheat_bankKeyBytesOf(reborn.gate.life, main, secret)).rejects.toThrow()
-    await expect(TH._cheat_bankKeyBytesOf(withBanktokOf(life, reborn.gate.life), main, secret)).rejects.toThrow()
+    await expect(TH._cheat_bankKeyBytesOf(reborn.gate, main, secret)).rejects.toThrow()
+    await expect(TH._cheat_bankKeyBytesOf(withBanktokOf(life, reborn.gate.stamp), main, secret)).rejects.toThrow()
   })
 
   it("will not unwrap a lease of the life before under the stamp its gate's next life grants, nor with only the banktok moved", async () => {
@@ -277,7 +277,7 @@ describe("a bank's next life", () => {
 
   it("will not unseal a box of the life before under its stamp in the next life, nor with only the banktok moved, nor under the next life's bankKey", async () => {
     const { box, boxStamp, bankKey, reborn } = await twoLives()
-    const { banktok } = reborn.gate.life
+    const { banktok } = reborn.gate.stamp
     expect(await unsealByHand(bankKey, box, boxStamp)).to.eq(WhisperText)
     await expect(unsealByHand(bankKey, box, { ...boxStamp, banktok, lifepath: `${reborn.rootBox.lifeseq}/${Life0}` })).rejects.toThrow()
     await expect(unsealByHand(bankKey, box, { ...boxStamp, banktok })).rejects.toThrow()

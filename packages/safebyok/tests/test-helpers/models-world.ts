@@ -319,13 +319,13 @@ export function countCalls(subscribe: (listener: () => void) => unknown): { read
 /** The secret that unwraps a wayin: the passphrase, for a passphrase wayin, or a copy of the PRF bytes, for a passkey wayin. */
 export type WayinSecret = { passphrase: string } | { prfBytes: Uint8Array }
 
-/** A test cheat: the raw bytes of the bankKey `wayin` wraps, unwrapped from outside the models from the secret, the wayin's header and its gate's life `gateLife`.
+/** A test cheat: the raw bytes of the bankKey `wayin` wraps, unwrapped from outside the models from the secret, the wayin's header and the life of its gate `gate`.
  * It exists only so a test can show two wayins have one bankKey, or read what a seal is bound to; no model hands out a bankKey.
  * Rejects with WebCrypto's error when the wayin will not unwrap.
  */
-export async function _cheat_bankKeyBytesOf(gateLife: GateLife, wayin: Wayin, secret: WayinSecret): Promise<Uint8Array> {
+export async function _cheat_bankKeyBytesOf(gate: GateLife, wayin: Wayin, secret: WayinSecret): Promise<Uint8Array> {
   const header = wayin.toJSON()
-  const ctx = wayinCtxOf(gateLife, header)
+  const ctx = wayinCtxOf(gate, header)
   async function wayinKeyOf(): Promise<CryptoKey> {
     if ('prfBytes' in secret) { return Crypto.deriveWrappingKey(secret.prfBytes, ctx) }
     if (header.wayinkind !== 'passphrase') { throw new Error('A passphrase unwraps a passphrase wayin alone.') }
@@ -337,7 +337,7 @@ export async function _cheat_bankKeyBytesOf(gateLife: GateLife, wayin: Wayin, se
 
 /** A test cheat: the bankKey of `bank`'s gate, unwrapped by {@link TestPassphrase}, able to unwrap what a lease sealed. */
 export async function _cheat_bankKeyOf(bank: Bank): Promise<CryptoKey> {
-  const bankKeyBytes = await _cheat_bankKeyBytesOf(bank.gate.life, bank.gate.main, { passphrase: TestPassphrase })
+  const bankKeyBytes = await _cheat_bankKeyBytesOf(bank.gate, bank.gate.main, { passphrase: TestPassphrase })
   return crypto.subtle.importKey('raw', bankKeyBytes as BufferSource, 'AES-GCM', false, ['unwrapKey'])
 }
 // --

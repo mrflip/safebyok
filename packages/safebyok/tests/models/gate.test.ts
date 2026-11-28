@@ -216,12 +216,10 @@ describe("what a gate shows", () => {
     expect(() => { (gate as { banklabel: unknown }).banklabel = 'other' }).to.throw(TypeError)
   })
 
-  it("has the device it was given, its own life and its own stamp", async () => {
+  it("has its own stamp, its life among it", async () => {
     const record = await gateRecordOf()
-    const device = TH.makeDevice()
-    const gate = makeGate(record, device)
-    expect(gate.device).to.eq(device)
-    expect(gate.life).to.deep.equal(TH.WorldGateLife)
+    const gate = makeGate(record)
+    expect(gate.stamp).to.deep.include(TH.WorldGateLife)
     expect(gate.stamp).to.deep.equal({ ...TH.WorldGate, revtok: record.revtok })
     expect(gate.scope).to.deep.equal({ modelkind: 'gate', userid: TH.WorldScope.userid, banklabel: TH.WorldScope.banklabel, labelpath: TH.WorldScope.banklabel })
     expect([gate.revtok, gate.revseq, gate.written_at]).to.deep.equal([record.revtok, 0, TH.T0])
@@ -229,7 +227,7 @@ describe("what a gate shows", () => {
 
   it("has the life of its bank's gate once the bank is born", async () => {
     const { bank } = await TH.buildBornBank()
-    expect(bank.gate.life).to.deep.equal(TH.WorldGateLife)
+    expect(bank.gate.stamp).to.deep.include(TH.WorldGateLife)
   })
 
   it("is a gate by its modelkind", async () => {

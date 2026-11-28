@@ -77,7 +77,7 @@ describe("bank.gate, bank.rootBox, bank.banktok and bank.scope", () => {
     expect(bank.gate).to.equal(bank.vaultMinder!.thingAt(TH.GateScope))
     expect(bank.rootBox).to.deep.equal(bank.vaultMinder!.thingAt(TH.RootScope)!.pickle())
     expect(bank.banktok).to.equal(gateRecord.banktok).and.equal(TH.FirstBanktok)
-    expect(bank.gate.life).to.deep.equal(TH.WorldGateLife)
+    expect(bank.gate.stamp).to.deep.include(TH.WorldGateLife)
     expect(bank.scope).to.deep.equal(device.scope)
   })
 

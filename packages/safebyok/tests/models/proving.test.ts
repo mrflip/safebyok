@@ -5,7 +5,6 @@ import { BaseBox } from '../../src/models/base-box'
 import { NOVEL, PasskeyProving, PassphraseProving, Proving, guardKeyDeriver } from '../../src/models/proving'
 import type { ProvingDevice } from '../../src/shapes/shapes-gateish'
 import { type ProvableGate, leaseLifepathOf } from '../../src/shapes/shapes-stamps'
-import type { GateRecord } from '../../src/shapes/shapes-thing'
 import type { WayinHeader, WayinRecord } from '../../src/shapes/shapes-wayin'
 import { Wayin, wayinCtxOf } from '../../src/models/wayin'
 import { type Userid, Lifeseq } from '../../src/shapes/primitives'
@@ -55,14 +54,9 @@ async function gateWithPassphrase(): Promise<TH.LiveGate> {
   return bank.gate
 }
 
-/** The gate of `record`, made by the world of `gate`, a gate of {@link TH.WorldGateLife}'s bank. */
-function gateOf(gate: TH.LiveGate, record: unknown): TH.LiveGate {
-  return TH.liveGateOf(gate.device.bank.makeThing(TH.thingEventOf(record as GateRecord)))
-}
-
 /** The arguments of a proving of `gate`, under the gate's life moved by `moves`: the life a Gate would refuse to be made under. */
 function movedGate(gate: TH.LiveGate, moves: object): ProvableGate {
-  return { life: { ...TH.WorldGateLife, ...moves }, wayins: gate.wayins }
+  return { ...TH.WorldGateLife, ...moves, wayins: gate.wayins }
 }
 
 /** The usage a bankKey is unwrapped with only to see that a wrap unwraps. */
@@ -128,7 +122,7 @@ describe("Proving.judgeStrength(device, scope, passphraseCleartext)", () => {
   })
 })
 
-describe("PassphraseProving.buildNovel(device, gateLife, passphraseCleartext)", () => {
+describe("PassphraseProving.buildNovel(device, gate, passphraseCleartext)", () => {
   const ArgsCases = [
     [() => ({ device: TH.omitting(TH.provingDeviceOf(), 'keyDeriver') }),                       'a device with no keyDeriver'],
     [() => ({ device: TH.omitting(TH.provingDeviceOf(), 'ensureDevicetok') }),                  'a device with no ensureDevicetok'],
@@ -136,21 +130,21 @@ describe("PassphraseProving.buildNovel(device, gateLife, passphraseCleartext)", 
     [() => ({ device: TH.provingDeviceOf({ devicetok: '' }) }),                                 'a device whose devicetok is empty'],
     [() => ({ device: { ...TH.provingDeviceOf(), keyDeriver: TH.testDeriver } }),               "a device with the host's bare keyDeriver"],
     [() => ({ device: { ...TH.provingDeviceOf(), strengthChecker: TH.anyStrengthChecker } }),   "a device with the host's bare strengthChecker"],
-    [() => ({ gateLife: { ...TH.WorldGateLife, lifepath: undefined } }),                        'a gate life with no lifepath'],
-    [() => ({ gateLife: { ...TH.WorldGateLife, born_at: 'yesterday' } }),                       'a gate life whose born_at is not epoch millis'],
-    [() => ({ gateLife: TH.omitting(TH.WorldGateLife, 'banktok') }),                            'a gate life with no banktok'],
-    [() => ({ gateLife: TH.omitting(TH.WorldGateLife, 'labelpath') }),                          'a gate life with no labelpath'],
-    [() => ({ gateLife: TH.omitting(TH.WorldGateLife, 'userid') }),                             'a gate life with no userid'],
-    [() => ({ gateLife: TH.omitting(TH.WorldGateLife, 'banklabel') }),                          'a gate life with no banklabel'],
-    [() => ({ gateLife: LifeseqLife }),                                                         'a life with a lifeseq in place of its labelpath and lifepath'],
-    [() => ({ gateLife: null }),                                                                'no gate life at all'],
+    [() => ({ gate: { ...TH.WorldGateLife, lifepath: undefined } }),                            'a gate life with no lifepath'],
+    [() => ({ gate: { ...TH.WorldGateLife, born_at: 'yesterday' } }),                           'a gate life whose born_at is not epoch millis'],
+    [() => ({ gate: TH.omitting(TH.WorldGateLife, 'banktok') }),                                'a gate life with no banktok'],
+    [() => ({ gate: TH.omitting(TH.WorldGateLife, 'labelpath') }),                              'a gate life with no labelpath'],
+    [() => ({ gate: TH.omitting(TH.WorldGateLife, 'userid') }),                                 'a gate life with no userid'],
+    [() => ({ gate: TH.omitting(TH.WorldGateLife, 'banklabel') }),                              'a gate life with no banklabel'],
+    [() => ({ gate: LifeseqLife }),                                                             'a life with a lifeseq in place of its labelpath and lifepath'],
+    [() => ({ gate: null }),                                                                    'no gate life at all'],
     [() => ({ passphraseCleartext: 42 }),                                                       'a passphrase that is not a string'],
   ] as const
 
   for (const [argsOf, blurb] of ArgsCases) {
     it(`refuses ${blurb}`, async () => {
-      const { gateLife = TH.WorldGateLife, passphraseCleartext = TH.TestPassphrase, device = TH.provingDeviceOf() } = argsOf() as Record<string, unknown>
-      await TH.expectRefusal(PassphraseProving.buildNovel(device as ProvingDevice, gateLife as never, passphraseCleartext as never))
+      const { gate = TH.WorldGateLife, passphraseCleartext = TH.TestPassphrase, device = TH.provingDeviceOf() } = argsOf() as Record<string, unknown>
+      await TH.expectRefusal(PassphraseProving.buildNovel(device as ProvingDevice, gate as never, passphraseCleartext as never))
     })
   }
 
@@ -164,6 +158,13 @@ describe("PassphraseProving.buildNovel(device, gateLife, passphraseCleartext)", 
   it("has the gate life given", async () => {
     const proving = await novelPassphrase()
     expect(proving.gateLife).to.deep.equal(TH.WorldGateLife)
+  })
+
+  it("keeps the life alone of a gate given whole: its record, or a Gate", async () => {
+    const { bank } = await TH.buildBornBank()
+    const ofRecord = await PassphraseProving.buildNovel(TH.provingDeviceOf(), bank.gate.pickle(), TH.TestPassphrase)
+    const ofGate   = await PassphraseProving.buildNovel(TH.provingDeviceOf(), bank.gate, TH.TestPassphrase)
+    expect([ofRecord.gateLife, ofGate.gateLife]).to.deep.equal([TH.WorldGateLife, TH.WorldGateLife])
   })
 
   it("hands the keyDeriver the passphrase and a fresh salt of its salt_size, the salt the header carries", async () => {
@@ -222,7 +223,7 @@ describe("PassphraseProving.buildNovel(device, gateLife, passphraseCleartext)", 
   })
 })
 
-describe("PasskeyProving.buildNovel(device, gateLife, passkeyCleartext)", () => {
+describe("PasskeyProving.buildNovel(device, gate, passkeyCleartext)", () => {
   it("has the gate life given, and does not zero the answer", async () => {
     const answer = TH.passkeyAnswerOf()
     const proving = await novelPasskey(answer)
@@ -260,9 +261,10 @@ describe("PassphraseProving.buildStored(device, gate, passphraseCleartext)", () 
     await expectOneBankKey(proving, await PasskeyProving.buildStored(gate, answerOf()))
   })
 
-  it("accepts a gate's life beside its wayins as well as a Gate", async () => {
+  it("accepts a gate's life beside its wayins, or its record, as well as a Gate", async () => {
     const { gate } = await gateWithBoth()
-    const proving = await PassphraseProving.buildStored(TH.provingDeviceOf(), { life: TH.WorldGateLife, wayins: gate.wayins }, TH.TestPassphrase)
+    const proving = await PassphraseProving.buildStored(TH.provingDeviceOf(), { ...TH.WorldGateLife, wayins: gate.wayins }, TH.TestPassphrase)
+    expect(await PassphraseProving.buildStored(TH.provingDeviceOf(), gate.pickle(), TH.TestPassphrase)).to.be.instanceOf(PassphraseProving)
     expect(proving).to.be.instanceOf(PassphraseProving)
   })
 
@@ -288,7 +290,7 @@ describe("PassphraseProving.buildStored(device, gate, passphraseCleartext)", () 
     const { main } = gate.wayins
     const deriveKeyBytes = vi.fn(() => Promise.resolve(Crypto.randomBytes(32)))
     const keyDeriver: Deriver.KeyDeriver = { key_deriver_label: main.key_deriver_label, salt_size: 16, deriveKeyBytes }
-    const damaged = { life: TH.WorldGateLife, wayins: { ...gate.wayins, main: { ...main, salt_b64: salt as never } } }
+    const damaged = { ...TH.WorldGateLife, wayins: { ...gate.wayins, main: { ...main, salt_b64: salt as never } } }
     const err = await TH.expectRefusal(PassphraseProving.buildStored(TH.provingDeviceOf({ keyDeriver }), damaged, TH.TestPassphrase), 'bad_record')
     expect(TH.thrownText(err)).to.not.include(salt)
     expect(deriveKeyBytes).not.toHaveBeenCalled()
@@ -659,13 +661,13 @@ describe("the ctx a wayin is wrapped under", () => {
   for (const [altered, blurb] of HeaderCases) {
     it(`a passphrase wayin will not unwrap under ${blurb}`, async () => {
       const gate = await gateWithPassphrase()
-      const moved = gateOf(gate, { ...gate.pickle(), wayins: { ...gate.wayins, main: { ...gate.wayins.main, ...altered } } })
+      const moved = { ...gate.pickle(), wayins: { ...gate.wayins, main: { ...gate.wayins.main, ...altered } } }
       await TH.expectRefusal(PassphraseProving.buildStored(TH.provingDeviceOf(), moved, TH.TestPassphrase), 'wrong_passphrase')
     })
 
     it(`a passkey wayin will not unwrap under ${blurb}`, async () => {
       const { gate, answerOf } = await gateWithBoth()
-      const moved = gateOf(gate, { ...gate.pickle(), wayins: { ...gate.wayins, passkey0: { ...gate.wayins.passkey0!, ...altered } } })
+      const moved = { ...gate.pickle(), wayins: { ...gate.wayins, passkey0: { ...gate.wayins.passkey0!, ...altered } } }
       await TH.expectRefusal(PasskeyProving.buildStored(moved, answerOf()), 'wrong_passkey')
     })
   }

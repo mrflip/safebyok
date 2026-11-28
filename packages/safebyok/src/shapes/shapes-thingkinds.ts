@@ -18,7 +18,7 @@ export const BankChecks = Object.freeze({
 })
 
 /** The checks of a gate's Thing: its record, its citation, what is stored of it, the storage policies it may name, and its labelpath.
- * Also its `live` record, its `shell`, a live gate's `wayins`, its bank's `banktok`, its `life`, its `stamp`, and its `provable` form (its life and wayins).
+ * Also its `live` record, its `shell`, a live gate's `wayins`, its bank's `banktok`, its `life`, its `stamp`, and its `provable` pick (its life and wayins, as a live record has them).
  * The `labelpath` check takes one label alone; the record, shell and ask checks also require it to equal the banklabel.
  */
 export const GateChecks = Object.freeze({

@@ -211,9 +211,9 @@ export type SecretFieldname = 'whisper' | `${string}_sealed`
 /** The options of {@link Lease.make}, beside its record. */
 export interface LeaseOpts {
   /** The bank the lease is attached to. */
-  bank:     LeaseBank
-  /** The life of the gate the lease is used under: a record whose gate fields differ from it refuses `damaged_lease`. */
-  gateLife: GateLife
+  bank: LeaseBank
+  /** The gate the lease is used under, or anything carrying its life, such as its stamp: a record whose gate fields differ from that life refuses `damaged_lease`. */
+  gate: GateLife
 }
 // --
 

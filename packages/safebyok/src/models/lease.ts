@@ -99,12 +99,12 @@ export class Lease implements LeaseStamp, Sparse<LiveOf<LeaseRecord>> {
 
   // == [Construction]: make, constructor
 
-  /** Make the lease of the live `record`, attached to `opts.bank`. It refuses `damaged_lease` unless `record` is stamped with `opts.gateLife`, the life of the gate it is used under. */
+  /** Make the lease of the live `record`, attached to `opts.bank`. It refuses `damaged_lease` unless `record` is stamped with the life of `opts.gate`, the gate it is used under. */
   static make(record: Z.input<typeof StampChecks.liveLeaseRecord>, opts: LeaseOpts): Lease { return new Lease(record, opts) }
 
   private constructor(record: Z.input<typeof StampChecks.liveLeaseRecord>, opts: LeaseOpts) {
-    const { record: recordChecked, opts: { gateLife } } = Checks.leaseMakeArgs.parse({ record, opts })
-    Validator.demandConsistent(gateLifeOf(recordChecked), gateLife, { kind: 'damaged_lease' })
+    const { record: recordChecked, opts: { gate } } = Checks.leaseMakeArgs.parse({ record, opts })
+    Validator.demandConsistent(gateLifeOf(recordChecked), gate, { kind: 'damaged_lease' })
     this.#record = recordChecked
     Helpers.tattoo(this, omit(recordChecked, ['lease_key', 'bank_key_lease_wrapped']), { configurable: false })
     this.#bank = opts.bank
@@ -162,7 +162,7 @@ export class Lease implements LeaseStamp, Sparse<LiveOf<LeaseRecord>> {
   nextEndingAt(ends_at: EpochMillis): Lease {
     this.demandEnabled()
     // demandEnabled refuses an evicted lease, whose record is null.
-    return Lease.make(Lease.makeNextRecord(this.#record!, { ends_at }), { bank: this.#bank, gateLife: gateLifeOf(this.#record!) })
+    return Lease.make(Lease.makeNextRecord(this.#record!, { ends_at }), { bank: this.#bank, gate: gateLifeOf(this.#record!) })
   }
 
   /** Stow this lease's record, its keys with it, in `deviceDB`, where it is newer than the prior record there. Refuses where `deviceDB.stowLease` refuses, and once this lease is evicted. */
@@ -357,7 +357,7 @@ const Checks = Validator.Checkers('bad_record', ({ obj, str, fn, custom, epochMi
     recordOf:         fn(),
   })
   return {
-    leaseMakeArgs:     obj({ record: StampChecks.liveLeaseRecord, opts: obj({ bank: GateishChecks.leaseBank, gateLife: GateChecks.life }) }),
+    leaseMakeArgs:     obj({ record: StampChecks.liveLeaseRecord, opts: obj({ bank: GateishChecks.leaseBank, gate: GateChecks.life }) }),
     gateScope:         GateChecks.life.pick({ userid: true, banklabel: true, labelpath: true }),
     nextRevisionArgs:  obj({ followed: StampChecks.leaseSparseOrShell, written_at: epochMillis }),
     nextRecordArgs:    obj({ live: StampChecks.liveLeaseRecord, revised: obj({ ends_at: epochMillis }) }),

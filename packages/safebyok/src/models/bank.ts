@@ -441,7 +441,7 @@ export class Bank {
   /** Attach the Lease of `stowedLease` where it can unlock the bank, or else drop this bank's lease where it has one, announcing either */
   #attachOrDropLease(stowedLease: LeaseRecord): void {
     if ((stowedLease.am === 'a') && this.#canUnlock(stowedLease)) {
-      this.#attachLease(Lease.make(stowedLease, { bank: this, gateLife: this.gate.life }))
+      this.#attachLease(Lease.make(stowedLease, { bank: this, gate: this.gate }))
       this.#device.announce({ kind: 'lease_taken_up' })
     } else if (this.isUnlocked) {
       this.#dropLease()

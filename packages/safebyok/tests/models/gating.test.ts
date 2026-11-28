@@ -65,8 +65,8 @@ describe("Bank.birth(device, cleartexts)", () => {
     const prfBytes = new Uint8Array(answer.prfBytes)
     const bank = await birth(TH.makeDevice(), { passphraseCleartext: TH.TestPassphrase, passkeyCleartext: answer })
     expect(bank.gate.passkey0).to.deep.include({ wayinkind: 'passkey', credential_id: answer.credential_id })
-    const viaPassphrase = await TH._cheat_bankKeyBytesOf(bank.gate.life, bank.gate.main, { passphrase: TH.TestPassphrase })
-    expect(await TH._cheat_bankKeyBytesOf(bank.gate.life, bank.gate.passkey0!, { prfBytes })).to.deep.equal(viaPassphrase)
+    const viaPassphrase = await TH._cheat_bankKeyBytesOf(bank.gate, bank.gate.main, { passphrase: TH.TestPassphrase })
+    expect(await TH._cheat_bankKeyBytesOf(bank.gate, bank.gate.passkey0!, { prfBytes })).to.deep.equal(viaPassphrase)
   })
 
   // A birth reads nothing stored, so every bank it makes is in its first life.

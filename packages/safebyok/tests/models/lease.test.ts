@@ -71,10 +71,10 @@ async function leaseWorld() {
   return { proving, bank, lease, record }
 }
 
-describe("Lease.make(record, { bank, gateLife })", () => {
+describe("Lease.make(record, { bank, gate })", () => {
   it("makes a lease of the record, showing its fields but its keys, in force", async () => {
     const { bank, record } = await leaseWorld()
-    const lease = Lease.make(record, { bank, gateLife: TH.WorldGateLife })
+    const lease = Lease.make(record, { bank, gate: TH.WorldGateLife })
     expect(lease).to.deep.include(Stamped)
     expect(lease).to.deep.include(omit(record, ['lease_key', 'bank_key_lease_wrapped']))
     expect(lease.isEvicted).to.be.false
@@ -92,7 +92,7 @@ describe("Lease.make(record, { bank, gateLife })", () => {
   it("unseals what another lease of the same record sealed", async () => {
     const { bank, lease, record } = await leaseWorld()
     const sealed = await lease.seal(BaseBox, TH.boxShellOf(), PublicProps, Cleartexts)
-    expect(await Lease.make(record, { bank, gateLife: TH.WorldGateLife }).unseal(BaseBox, sealed)).to.deep.include(Cleartexts)
+    expect(await Lease.make(record, { bank, gate: TH.WorldGateLife }).unseal(BaseBox, sealed)).to.deep.include(Cleartexts)
   })
 
   const MalformedCases = [
@@ -113,7 +113,7 @@ describe("Lease.make(record, { bank, gateLife })", () => {
   for (const [tamper, blurb] of MalformedCases) {
     it(`refuses a record ${blurb}, quoting none of it`, async () => {
       const { bank, record } = await leaseWorld()
-      const err = TH.expectSyncRefusal(() => Lease.make(tamper(record) as never, { bank, gateLife: TH.WorldGateLife }), 'bad_record')
+      const err = TH.expectSyncRefusal(() => Lease.make(tamper(record) as never, { bank, gate: TH.WorldGateLife }), 'bad_record')
       expect(TH.thrownText(err)).to.not.include(record.bank_key_lease_wrapped.ciphertext_b64)
     })
   }
@@ -121,7 +121,7 @@ describe("Lease.make(record, { bank, gateLife })", () => {
   it("refuses a record whose leaseKey is an extractable key", async () => {
     const { bank, record } = await leaseWorld()
     const bankKey = await Crypto.makeBankKey()
-    TH.expectSyncRefusal(() => Lease.make({ ...record, lease_key: bankKey }, { bank, gateLife: TH.WorldGateLife }), 'bad_record')
+    TH.expectSyncRefusal(() => Lease.make({ ...record, lease_key: bankKey }, { bank, gate: TH.WorldGateLife }), 'bad_record')
   })
 
   const OtherGateLifeCases = [
@@ -133,12 +133,18 @@ describe("Lease.make(record, { bank, gateLife })", () => {
     [{ banklabel: 'work' },              'another bank of the same user'],
   ] as const
 
-  for (const [gateLife, blurb] of OtherGateLifeCases) {
+  for (const [moves, blurb] of OtherGateLifeCases) {
     it(`refuses a gate of ${blurb}`, async () => {
       const { record } = await leaseWorld()
-      TH.expectSyncRefusal(() => Lease.make(record, { bank: TH.fakeLeaseBankOf(), gateLife: { ...TH.WorldGateLife, ...gateLife } }), 'damaged_lease')
+      TH.expectSyncRefusal(() => Lease.make(record, { bank: TH.fakeLeaseBankOf(), gate: { ...TH.WorldGate, ...moves } }), 'damaged_lease')
     })
   }
+
+  it("accepts its gate's stamp, of any revision, as the gate", async () => {
+    const { bank, record } = await leaseWorld()
+    const gate = { ...TH.WorldGate, revtok: TH.revtokOf('gate5'), revseq: 5 }
+    expect(Lease.make(record, { bank, gate })).to.be.instanceOf(Lease)
+  })
 
   const OtherGateRecordCases = [
     [(record: LiveLeaseRecord) => ({ ...record, gate_lifepath: Lifeseq.ofLifenum(2) }),                                  'its gate_lifepath changed'],
@@ -150,16 +156,16 @@ describe("Lease.make(record, { bank, gateLife })", () => {
   for (const [tamper, blurb] of OtherGateRecordCases) {
     it(`refuses a record with ${blurb} from its gate's`, async () => {
       const { bank, record } = await leaseWorld()
-      TH.expectSyncRefusal(() => Lease.make(tamper(record) as never, { bank, gateLife: TH.WorldGateLife }), 'damaged_lease')
+      TH.expectSyncRefusal(() => Lease.make(tamper(record) as never, { bank, gate: TH.WorldGateLife }), 'damaged_lease')
     })
   }
 
-  it("refuses a bank with no lock, one with no gate life, one with no enabled check, and no opts at all", async () => {
+  it("refuses a bank with no lock, opts with no gate, a bank with no enabled check, and no opts at all", async () => {
     const { record } = await leaseWorld()
     const { isEnabled: _isEnabled, demandEnabled: _demandEnabled, ...unchecked } = TH.fakeLeaseBankOf()
-    TH.expectSyncRefusal(() => Lease.make(record, { bank: { ...TH.fakeLeaseBankOf(), lock: undefined }, gateLife: TH.WorldGateLife } as never), 'bad_record')
+    TH.expectSyncRefusal(() => Lease.make(record, { bank: { ...TH.fakeLeaseBankOf(), lock: undefined }, gate: TH.WorldGateLife } as never), 'bad_record')
     TH.expectSyncRefusal(() => Lease.make(record, { bank: TH.fakeLeaseBankOf() } as never), 'bad_record')
-    TH.expectSyncRefusal(() => Lease.make(record, { bank: unchecked, gateLife: TH.WorldGateLife } as never), 'bad_record')
+    TH.expectSyncRefusal(() => Lease.make(record, { bank: unchecked, gate: TH.WorldGateLife } as never), 'bad_record')
     TH.expectSyncRefusal(() => Lease.make(record, undefined as never), 'bad_record')
   })
 })
@@ -471,7 +477,7 @@ describe("a tampered lease record", () => {
       const { proving, bank, lease, record } = await leaseWorld()
       const sealed = await lease.seal(BaseBox, TH.boxShellOf(), PublicProps, Cleartexts)
       const { record: other } = await TH._cheat_grantedLease(proving, bank)
-      const tampered = Lease.make(tamper(record, other) as LiveLeaseRecord, { bank, gateLife: TH.WorldGateLife })
+      const tampered = Lease.make(tamper(record, other) as LiveLeaseRecord, { bank, gate: TH.WorldGateLife })
       const err = await TH.expectRefusal(tampered.unseal(BaseBox, sealed), 'damaged_lease')
       expect(TH.thrownText(err)).to.not.include(record.bank_key_lease_wrapped.ciphertext_b64)
       expect(bank.lock).toHaveBeenCalledTimes(1)
@@ -483,7 +489,7 @@ describe("a tampered lease record", () => {
 
   it("refuses at its first seal too, sealing nothing", async () => {
     const { bank, record } = await leaseWorld()
-    const tampered = Lease.make({ ...record, proved_at: TH.T0 + 1 }, { bank, gateLife: TH.WorldGateLife })
+    const tampered = Lease.make({ ...record, proved_at: TH.T0 + 1 }, { bank, gate: TH.WorldGateLife })
     await TH.expectRefusal(tampered.seal(BaseBox, TH.boxShellOf(), PublicProps, Cleartexts), 'damaged_lease')
     expect(bank.lock).toHaveBeenCalledTimes(1)
   })
@@ -493,7 +499,7 @@ describe("a lease's Thing fields", () => {
   it("are its record's: its labelpath and label, its life and revision, and am 'a'", async () => {
     const { bank, record } = await leaseWorld()
     const revised = { ...record, revseq: 3, revtok: TH.revtokOf('lease3'), written_at: TH.T0 + 5, lifeseq: Lifeseq.ofLifenum(2), lifepath: leaseLifepathOf(Lifeseq.ofLifenum(2)) }
-    const lease = Lease.make(revised, { bank, gateLife: TH.WorldGateLife })
+    const lease = Lease.make(revised, { bank, gate: TH.WorldGateLife })
     expect(pick(lease, ['labelpath', 'label', 'am', 'lifeseq', 'lifepath', 'revseq', 'revtok', 'born_at', 'written_at'])).to.deep.equal({
       labelpath: 'lease/acme', label: 'acme', am: 'a', lifeseq: Lifeseq.ofLifenum(2), lifepath: leaseLifepathOf(Lifeseq.ofLifenum(2)), revseq: 3, revtok: TH.revtokOf('lease3'), born_at: TH.T0, written_at: TH.T0 + 5,
     })
@@ -605,7 +611,7 @@ describe("Lease.makeNextRecord(live, { ends_at })", () => {
     const { bank, lease, record } = await leaseWorld()
     const sealed = await lease.seal(BaseBox, TH.boxShellOf(), PublicProps, Cleartexts)
     vi.setSystemTime(TH.T0 + 5)
-    const softlocked = Lease.make(Lease.makeNextRecord(record, { ends_at: TH.T0 + 10 }), { bank, gateLife: TH.WorldGateLife })
+    const softlocked = Lease.make(Lease.makeNextRecord(record, { ends_at: TH.T0 + 10 }), { bank, gate: TH.WorldGateLife })
     expect(softlocked).to.include({ revseq: record.revseq + 1, ends_at: TH.T0 + 10 })
     expect(await softlocked.unseal(BaseBox, sealed)).to.deep.include(Cleartexts)
     const resealed = await softlocked.seal(BaseBox, TH.boxShellOf(), PublicProps, Cleartexts)
@@ -646,7 +652,7 @@ describe("lease.stow(deviceDB)", () => {
     await lease.stow(deviceDB)
     const actual = await deviceDB.peekLease(TH.WorldLeaseScope)
     expect(actual).to.deep.include(pick(lease, ShownFieldnames))
-    const reloaded = Lease.make(actual as LiveLeaseRecord, { bank, gateLife: TH.WorldGateLife })
+    const reloaded = Lease.make(actual as LiveLeaseRecord, { bank, gate: TH.WorldGateLife })
     expect(await reloaded.unseal(BaseBox, sealed)).to.deep.include(Cleartexts)
   })
 

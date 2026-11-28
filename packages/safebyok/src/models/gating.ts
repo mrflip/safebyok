@@ -181,7 +181,7 @@ async function birthBank(device: Device, cleartexts: unknown, friend: BirthGatin
 async function unlockGate(gate: Gate, cleartexts: unknown, friend: Pick<GateGatingFriend, 'unlockByProving'>): Promise<Gate> {
   gate.demandEnabled()
   const proof  = CleartextChecks.unlock.parse(cleartexts)
-  const proved = await provingOf(gate.device, priorOf(gate), proof)
+  const proved = await provingOf(gate.device, priorOf(gate).record, proof)
   return await friend.unlockByProving(proved)
 }
 
@@ -195,8 +195,8 @@ async function replacePassphrase(gate: Gate, cleartexts: unknown, friend: GateGa
   if (proof.passphraseCleartext === nextPassphraseCleartext) { throw Throwers.samePassphrase() }
   const prior = priorOf(gate)
   await checkStrength(gate.device, nextPassphraseCleartext)
-  const proved      = await provingOf(gate.device, prior, proof)
-  const nextProving = await PassphraseProving.buildNovel(gate.device, prior.life, nextPassphraseCleartext)
+  const proved      = await provingOf(gate.device, prior.record, proof)
+  const nextProving = await PassphraseProving.buildNovel(gate.device, prior.record, nextPassphraseCleartext)
 
   const main = await nextProving.buildWayin(proved)
   await friend.putGate(nextGateAsk(prior, { main, passkey0: prior.passkey0 }, 'replace_passphrase'))
@@ -211,8 +211,8 @@ async function addPasskey(gate: Gate, cleartexts: unknown, friend: GateGatingFri
   const { passphraseCleartext, nextPasskeyCleartext } = CleartextChecks.addPasskey.parse(cleartexts)
   gate.demandPasskeyAddable()
   const prior = priorOf(gate)
-  const proved         = await PassphraseProving.buildStored(gate.device, prior, passphraseCleartext)
-  const passkeyProving = await PasskeyProving.buildNovel(gate.device, prior.life, nextPasskeyCleartext)
+  const proved         = await PassphraseProving.buildStored(gate.device, prior.record, passphraseCleartext)
+  const passkeyProving = await PasskeyProving.buildNovel(gate.device, prior.record, nextPasskeyCleartext)
 
   const passkey0 = await passkeyProving.buildWayin(proved)
   await friend.putGate(nextGateAsk(prior, { main: prior.main, passkey0 }, 'add_passkey'))
@@ -226,7 +226,7 @@ async function revokePasskey(gate: Gate, cleartexts: unknown, friend: GateGating
   gate.demandEnabled()
   const proof  = CleartextChecks.revokePasskey.parse(cleartexts)
   const prior  = priorOf(gate)
-  const proved = await provingOf(gate.device, prior, proof)
+  const proved = await provingOf(gate.device, prior.record, proof)
 
   if (prior.passkey0 !== null) { await friend.putGate(nextGateAsk(prior, { main: prior.main, passkey0: null }, 'revoke_passkey')) }
   return await friend.unlockByProving(proved)
@@ -235,8 +235,8 @@ async function revokePasskey(gate: Gate, cleartexts: unknown, friend: GateGating
 
 // == [A body's helpers]: Prior, priorOf, checkStrength, provingOf, nextGateAsk
 
-/** The revision of a gate a gate change proves against: its life, its record, which the write cites, and its wayins. */
-interface Prior extends ProvableGate {
+/** The revision of a gate a gate change proves against: its record, which the write cites and a proving is given, and its wayins. */
+interface Prior {
   record:   LiveOf<GateRecord>
   main:     Wayin
   passkey0: Wayin | null
@@ -244,9 +244,8 @@ interface Prior extends ProvableGate {
 
 /** The revision `gate` models now, as a gating proves against it and a gate change carries it forward. Refuses a gate that is not live. */
 function priorOf(gate: Gate): Prior {
-  const { life, main, passkey0 } = gate
-  const record = GateChecks.live.parse(gate)
-  return { record, life, wayins: record.wayins, main, passkey0 }
+  const { main, passkey0 } = gate
+  return { record: GateChecks.live.parse(gate), main, passkey0 }
 }
 
 /** Refuse `weak_passphrase` unless `device`'s strength checker judges `passphraseCleartext` strong. */

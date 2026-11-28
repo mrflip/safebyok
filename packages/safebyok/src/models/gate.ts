@@ -11,7 +11,7 @@ import type {
 } from '../shapes/shapes-gateish'
 import type * as Sealers from '../shapes/shapes-sealers'
 import type { LiveOf } from '../shapes/shapes-sealers'
-import { type GateLife, type GateStamp, type LeaseLoggable, StampChecks } from '../shapes/shapes-stamps'
+import { type GateStamp, type LeaseLoggable, StampChecks } from '../shapes/shapes-stamps'
 import { type GateRecord, type Modelkind, type ThingCited, type ThingScope, type ThingShaped, type Wayins, Shell, ThingChecks, ThingFormat } from '../shapes/shapes-thing'
 import { type ThingMakeOpts, ThingMakeChecks } from '../shapes/shapes-bankish'
 import { type VaultItemEvent, SeenChecks } from '../shapes/shapes-vault-event'
@@ -24,7 +24,7 @@ import * as Throwers from '../refusals/throwers'
 /** A bank's gate: its passphrase wayin and its passkey wayin if it has one.
  * Its form verbs prove the user's cleartexts against its wayins, and an `unlock` gating builds a lease, which it attaches to its device's bank.
  * A gate change puts the gate's next revision, and this object then models the revision put.
- * Over the shell or a tombstone, its stamp, its life, `main` and `passkey0` refuse `absent_thing`, and so does a gating's attempt. A gating can still be made, and it still accepts the cleartexts.
+ * Over the shell or a tombstone, its stamp, `main` and `passkey0` refuse `absent_thing`, and so does a gating's attempt. A gating can still be made, and it still accepts the cleartexts.
  */
 export class Gate extends Thing<GateRecord, ThingScope, GateStamp, Adoptable<GateRecord>> implements GateStamp {
   // == [Props]: #bank, #friend
@@ -48,7 +48,7 @@ export class Gate extends Thing<GateRecord, ThingScope, GateStamp, Adoptable<Gat
   get meta(): GateRecord['meta'] | undefined { return wholeOf(this.pickle())?.meta }
   // --
 
-  // == [Getters]: device, main, passkey0, scope, stamp, life, leaseEndsAt, leaseLoggable
+  // == [Getters]: device, main, passkey0, scope, stamp, leaseEndsAt, leaseLoggable
 
   /** The device this gate's bank is on. */
   get device(): Device { return this.#bank.device }
@@ -67,9 +67,6 @@ export class Gate extends Thing<GateRecord, ThingScope, GateStamp, Adoptable<Gat
 
   /** This gate's stamp: every Thing field of the revision it models but its `label` and `lifeseq`. A lease cites it. */
   get stamp(): GateStamp { return GateChecks.stamp.parse(this.demandLive()) }
-
-  /** This gate's life, fixed until its bank's end: the part of the gate that a wayin's stamp and a lease's stamp bind. */
-  get life(): GateLife { return GateChecks.life.parse(this.demandLive()) }
 
   /** When the bank's lease stops unlocking the bank, or null while locked ({@link Bank.leaseEndsAt}). */
   get leaseEndsAt(): EpochMillis | null { return this.#bank.leaseEndsAt }

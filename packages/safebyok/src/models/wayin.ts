@@ -14,12 +14,13 @@ export const PurposeForWayinkind = Object.freeze({
   passkey:    'bank_key_passkey_wrapped',
 } as const satisfies Readonly<Record<EX.Wayinkind, string>>)
 
-/** The context a wayin's wrapped bankKey is bound to: the wayin's stamp, its gate's life `gateLife` with the header's label, then the wayin's purpose, then the rest of its header.
+/** The context a wayin's wrapped bankKey is bound to: the wayin's stamp, the life of `gate` with the header's label, then the wayin's purpose, then the rest of its header.
  * The bankKey unwraps only given the same context: any change, such as another `userid` or a forged `born_at`, prevents it.
+ * Pass the gate as you have it, a gate, its record or its stamp: only its life is bound.
  */
-export function wayinCtxOf(gateLife: GateLife, header: WayinHeader): Uint8Array {
+export function wayinCtxOf(gate: GateLife, header: WayinHeader): Uint8Array {
   const { label, ...bound } = WayinChecks.wayinHeader.parse(header)
-  const stamp = StampChecks.wayinStamp.parse({ ...gateLife, modelkind: 'wayin', label })
+  const stamp = StampChecks.wayinStamp.parse({ ...StampChecks.gateLife.parse(gate), modelkind: 'wayin', label })
   return Crypto.cipherCtx(stamp, PurposeForWayinkind[bound.wayinkind], bound)
 }
 // --
