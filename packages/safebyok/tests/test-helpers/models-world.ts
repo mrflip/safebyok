@@ -136,7 +136,7 @@ export function passkeyAnswerOf(overrides: Partial<GX.PasskeyAnswer> = {}): GX.P
 export function copyOfAnswer(answer: GX.PasskeyAnswer): GX.PasskeyAnswer { return { ...answer, prfBytes: new Uint8Array(answer.prfBytes) } }
 // --
 
-// == [A born bank]: LiveGate, LiveBank, liveGateOf, livePickleOf, BornBankGiven, BornBank, buildBornBank, BornVault, buildBornVault, isSoftlocked
+// == [A born bank]: LiveGate, LiveBank, liveGateOf, livePickleOf, BornBankGiven, BornBank, buildBornBank, BornVault, buildBornVault, readSoftlocked
 
 // The narrowed members come first: TypeScript reads an intersection's methods as overloads, in order.
 /** A gate that models a live record: its pickle is whole and its wayins present. */
@@ -211,8 +211,9 @@ export async function buildBornVault(given: BornBankGiven = {}): Promise<BornVau
   return { ...born, vault: born.device.vault!, vaultTSQ: born.device.vaultTSQ }
 }
 
-/** True where `bank.ensureUnlocked()` waits for an `unlock` gating: the bank is locked, or its lease is within the device's `softlockMillis` of its end. Read off a live bank's snapshot, and the wait it opens to ask is dismissed. */
-export function isSoftlocked(bank: Bank): boolean {
+// Asked by opening an `ensureUnlocked` wait, reading the snapshot's `isUnlockWanted`, and dismissing the wait.
+/** Read whether `bank` is softlocked: locked, or with its lease within the device's `softlockMillis` of its end. */
+export function readSoftlocked(bank: Bank): boolean {
   // Its rejection, `dismissed` below, is answered as an Outcome, and dropped.
   void Outcome.outcomeOf(() => bank.ensureUnlocked())
   const { isUnlockWanted } = bank.getSnapshot()

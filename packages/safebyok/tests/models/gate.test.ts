@@ -409,6 +409,6 @@ describe("the lease a proof grants a gate", () => {
     // The gate's news softlocks the lease first; the renewal follows that softlock.
     expect(make.mock.calls.map(([record]) => record.revseq)).to.deep.equal([1, 2])
     expect(make.mock.lastCall![0]).to.include({ born_at: TH.T0, proved_at: TH.T0 + 5, gate_revtok: bank.gate.revtok })
-    expect(TH.isSoftlocked(bank)).to.be.false
+    expect(TH.readSoftlocked(bank)).to.be.false
   })
 })
