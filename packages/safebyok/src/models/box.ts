@@ -20,7 +20,7 @@ export class Box extends BaseBox {
     Checks.boxMakeArgs.parse({ begun, opts })
     const { bank } = opts
     const seen = ('eventkind' in begun) ? begun.val : begun
-    Validator.demandConsistent(StampChecks.bankScope.parse(seen), bank.device.scope, { kind: 'record_conflict' })
+    Validator.demandConsistent(StampChecks.bankScope.parse(seen), bank.scope, { kind: 'record_conflict' })
     const box = new Box(super.shellOf<BoxRecord>(seen), bank.bulletproofCallback)
     if ('eventkind' in begun) { box.receive(begun) }
     return box
