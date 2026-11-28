@@ -1,4 +1,4 @@
-import { Clock, Validator } from 'safebyok-big/internals'
+import { Clock, type Errors, Validator } from 'safebyok-big/internals'
 import { type Adoptable, Thing } from './thing'
 import { AddPasskeyGating, ReplacePassphraseGating, RevokePasskeyGating, UnlockGating } from './gating'
 import type { Proving } from './proving'
@@ -10,13 +10,13 @@ import {
 } from '../shapes/shapes-gateish'
 import type * as Sealers from '../shapes/shapes-sealers'
 import type { LiveOf } from '../shapes/shapes-sealers'
-import { type GateStamp, StampChecks } from '../shapes/shapes-stamps'
-import { type GateRecord, type Modelkind, type ThingCited, type ThingScope, type Wayins, Shell, ThingChecks, ThingFormat } from '../shapes/shapes-thing'
+import { type GateStamp, type LeaseLoggable, StampChecks } from '../shapes/shapes-stamps'
+import { type GateRecord, type Modelkind, type ThingCited, type ThingScope, type ThingShaped, type Wayins, Shell, ThingChecks, ThingFormat } from '../shapes/shapes-thing'
 import { type ThingMakeOpts, ThingMakeChecks } from '../shapes/shapes-bankish'
 import { type VaultItemEvent, SeenChecks } from '../shapes/shapes-vault-event'
 import { GateChecks } from '../shapes/shapes-thingkinds'
 import type { PutAskDraft } from '../shapes/shapes-asks'
-import { Lifeseq } from '../shapes/primitives'
+import { type EpochMillis, Lifeseq } from '../shapes/primitives'
 import * as Phrases from '../phrases'
 import * as Throwers from '../refusals/throwers'
 
@@ -47,7 +47,7 @@ export class Gate extends Thing<GateRecord, ThingScope, GateStamp, Adoptable<Gat
   get meta(): GateRecord['meta'] | undefined { return wholeOf(this.pickle())?.meta }
   // --
 
-  // == [Getters]: main, passkey0, scope, stamp
+  // == [Getters]: main, passkey0, scope, stamp, leaseEndsAt, leaseLoggable
 
   /** The passphrase wayin, a new Wayin on each read. */
   get main(): Wayin { return Wayin.make(this.demandLive().wayins.main) }
@@ -63,6 +63,12 @@ export class Gate extends Thing<GateRecord, ThingScope, GateStamp, Adoptable<Gat
 
   /** This gate's stamp: every Thing field of the revision it models but its `label` and `lifeseq`. A lease cites it. */
   get stamp(): GateStamp { return GateChecks.stamp.parse(this.demandLive()) }
+
+  /** When the bank's lease stops unlocking the bank, or null while locked ({@link Bank.leaseEndsAt}). */
+  get leaseEndsAt(): EpochMillis | null { return this.#bank.leaseEndsAt }
+
+  /** The bank's lease's loggable, or null while locked ({@link Bank.leaseLoggable}). */
+  get leaseLoggable(): LeaseLoggable | null { return this.#bank.leaseLoggable }
   // --
 
   // == [Construction]: make, constructor, adopt, makeRecord, makeNextRecord
@@ -130,7 +136,7 @@ export class Gate extends Thing<GateRecord, ThingScope, GateStamp, Adoptable<Gat
    */
   async gatingUnlockAttempt(params: FormData | UnlockDna): Promise<Gate> { return await this.unlockGating(params).attempt() }
 
-  /** Unlock this gate by its passphrase or its passkey, resuming every call waiting in {@link Bank.ensureUnlocked}.
+  /** Unlock this gate by its passphrase or its passkey, resuming every call waiting in {@link ensureUnlocked}.
    * A wrong one refuses `wrong_passphrase` or `wrong_passkey`, and the gate is unchanged.
    */
   async unlock(cleartexts: UnlockCleartexts): Promise<this> {
@@ -198,6 +204,21 @@ export class Gate extends Thing<GateRecord, ThingScope, GateStamp, Adoptable<Gat
   }
   // --
 
+  // == [The awaited `unlock` gating]: ensureUnlocked, dismissUnlock
+
+  /** Resolve this gate once its bank is unlocked, its lease not near its end ({@link Bank.ensureUnlocked}). While it waits, {@link isUnlockWanted} is true: render the unlock form, and call {@link unlock} from it. */
+  async ensureUnlocked(): Promise<this> {
+    await this.#bank.ensureUnlocked()
+    return this
+  }
+
+  /** Dismiss the awaited `unlock` gating ({@link Bank.dismissUnlock}): every call waiting in {@link ensureUnlocked} rejects `dismissed`. */
+  dismissUnlock(): this {
+    this.#bank.dismissUnlock()
+    return this
+  }
+  // --
+
   // == [The gatings' private verbs]: unlockByProving, putGate
 
   /** Unlock this gate's bank under a lease `proved` builds, citing the revision this gate models, and stow the lease in the deviceDB for every tab. */
@@ -215,9 +236,61 @@ export class Gate extends Thing<GateRecord, ThingScope, GateStamp, Adoptable<Gat
   }
   // --
 
-  // == [Guards]: demandEnabled, demandPasskeyAddable
+  // == [Locking]: lock
 
-  /** Throw once its device ends ({@link Bank.demandEnabled}). */
+  // #lock-is-intent: a lock asks the user again at the next promptable action, and is not an alarm.
+  /** Lock this gate's bank: drop its lease and the keys in it ({@link Bank.lock}). */
+  lock(): this {
+    this.#bank.lock()
+    return this
+  }
+  // --
+
+  // == [Sealing under the lease]: seal, unseal
+
+  /** Seal and return the next revision after `donorProps`, under the bank's lease ({@link Bank.seal}). Needs the bank unlocked. */
+  seal<RecordT extends ThingShaped, CleartextsT>(
+    sealer: Sealers.Sealer<RecordT, CleartextsT>, donorProps: Sealers.Sealable<RecordT>, publicProps: Sealers.TombstonePublicProps & Partial<Sealers.BodyOf<RecordT, CleartextsT>>,
+  ): Promise<Sealers.TombstoneOf<RecordT>>
+  seal<RecordT extends ThingShaped, CleartextsT>(
+    sealer: Sealers.Sealer<RecordT, CleartextsT>, donorProps: Sealers.Sealable<RecordT>, publicProps: Sealers.LivePublicPropsOf<RecordT, CleartextsT>, secretProps: CleartextsT,
+  ): Promise<Sealers.LiveOf<RecordT>>
+  seal<RecordT extends ThingShaped, CleartextsT>(
+    sealer: Sealers.Sealer<RecordT, CleartextsT>, donorProps: Sealers.Sealable<RecordT>, publicProps: Sealers.PublicPropsOf<RecordT, CleartextsT>, secretProps?: CleartextsT,
+  ): Promise<RecordT>
+  async seal<RecordT extends ThingShaped, CleartextsT>(
+    sealer: Sealers.Sealer<RecordT, CleartextsT>, donorProps: Sealers.Sealable<RecordT>, publicProps: Sealers.PublicPropsOf<RecordT, CleartextsT>, secretProps?: CleartextsT,
+  ): Promise<RecordT> {
+    return await this.#bank.seal(sealer, donorProps, publicProps, secretProps)
+  }
+
+  /** Unseal `record` under the bank's lease ({@link Bank.unseal}). Needs the bank unlocked. */
+  async unseal<RecordT extends ThingShaped, CleartextsT>(sealer: Sealers.Sealer<RecordT, CleartextsT>, record: RecordT): Promise<Sealers.UnsealedOf<RecordT, CleartextsT>> {
+    return await this.#bank.unseal(sealer, record)
+  }
+  // --
+
+  // == [Guards]: isEnabled, endCause, isLocked, isSoftlocked, isUnlocked, isUnlockWanted, demandEnabled, demandPasskeyAddable
+
+  /** True until its device ends ({@link Bank.isEnabled}). */
+  get isEnabled(): boolean { return this.#bank.isEnabled }
+
+  /** The refusal every call on this gate meets once its device ends, or null while it is enabled ({@link Bank.endCause}). */
+  get endCause(): Errors.VaultError | null { return this.#bank.endCause }
+
+  /** True while this gate's bank has no lease attached ({@link Bank.isLocked}). */
+  get isLocked(): boolean { return this.#bank.isLocked }
+
+  /** True while this gate's bank is locked, or its lease is near its end ({@link Bank.isSoftlocked}): {@link ensureUnlocked} then waits for an `unlock` gating. */
+  get isSoftlocked(): boolean { return this.#bank.isSoftlocked }
+
+  /** True while this gate's bank has a lease attached ({@link Bank.isUnlocked}). */
+  get isUnlocked(): boolean { return this.#bank.isUnlocked }
+
+  /** True while a call waits in {@link ensureUnlocked}: render the unlock form while it is ({@link Bank.isUnlockWanted}). */
+  get isUnlockWanted(): boolean { return this.#bank.isUnlockWanted }
+
+  /** Throw unless {@link isEnabled} ({@link Bank.demandEnabled}). */
   demandEnabled(): this {
     this.#bank.demandEnabled()
     return this

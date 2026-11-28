@@ -13,7 +13,7 @@ import { PendingBank, SignedOutBank, HostedVaultChecks, isRootShelf } from '../s
 import type { BirthCleartexts, BirthDna, BirthGatingFriend, GateFound, LeaseShellScope, BankGateFriend } from '../shapes/shapes-gateish'
 import { type MaskedViewLease, EmptyMaskedView } from '../shapes/shapes-masked-view'
 import type * as Sealers from '../shapes/shapes-sealers'
-import { type BankScope, type GateLife, type GateStamp, type LeaseRecord, type LeaseScope, StampChecks } from '../shapes/shapes-stamps'
+import { type BankScope, type GateLife, type GateStamp, type LeaseLoggable, type LeaseRecord, type LeaseScope, StampChecks } from '../shapes/shapes-stamps'
 import { type BoxRecord, type BulletproofCallback, type GateRecord, type Sparse, type ThingScope, type ThingShaped, type Thingkind, type VoidSentinel, ThingChecks } from '../shapes/shapes-thing'
 import { BoxChecks, GateChecks } from '../shapes/shapes-thingkinds'
 import { rootScopesOf } from '../shapes/shapes-asks'
@@ -81,7 +81,7 @@ export class Bank {
   })
   // --
 
-  // == [Getters]: scope, gate, rootBox, getSnapshot, subscribe, bulletproofCallback, device
+  // == [Getters]: scope, gate, rootBox, banktok, leaseEndsAt, leaseLoggable, getSnapshot, subscribe, bulletproofCallback, device
 
   /** This bank's scope: its `userid` and `banklabel`. Refuses `need_user` until someone signs in. */
   get scope(): BankScope { return this.#device.scope }
@@ -103,6 +103,15 @@ export class Bank {
     if (root.am !== 'a') { throw Throwers.rootBoxNotHeard() }
     return root
   }
+
+  /** The token minted when this bank was born, which tells this life of the bank from any other under its banklabel: the void banktok while its gate models the shell. */
+  get banktok(): Banktok { return this.gate.banktok }
+
+  /** When the attached lease stops unlocking the bank, or null while locked. */
+  get leaseEndsAt(): EpochMillis | null { return this.#lease?.ends_at ?? null }
+
+  /** The attached lease's loggable, or null while locked. */
+  get leaseLoggable(): LeaseLoggable | null { return this.#lease?.loggable ?? null }
 
   /** This bank's snapshot getter, already bound, as `useSyncExternalStore` wants it: the same frozen object until the snapshot changes.
    * Until its gate and its root box are live, its stage is `'signed_out'`, `'starting'`, `'unborn'` or `'failed'`.
@@ -234,17 +243,23 @@ export class Bank {
   }
   // --
 
+  // == [Telling the host]: tellBadNews
+
+  /** Tell the device's `onBadNews` of failures no caller is waiting on ({@link Device.tellBadNews}). Never throws. */
+  tellBadNews(badnews: readonly unknown[]): void { this.#device.tellBadNews(badnews) }
+  // --
+
   // == [The awaited `unlock` gating]: ensureUnlocked, dismissUnlock, settleUnlockWait
   // One wait is shared by every caller, opened by the first and settled once: by any unlock, a dismissal or the device's disable.
 
-  /** Resolve this bank once it is unlocked, its lease not within the device's `softlockMillis` of its end: at once, or when an `unlock` gating or a gate change lands.
-   * While it waits, the snapshot's `isUnlockWanted` is true: render the unlock form, and call the gate's `unlock` from it. Near the
+  /** Resolve this bank once it is unlocked and not softlocked ({@link isSoftlocked}): at once, or when an `unlock` gating or a gate change lands.
+   * While it waits, {@link isUnlockWanted} is true: render the unlock form, and call the gate's `unlock` from it. Near the
    * lease's end, that is so even while the bank shows unlocked, and the `unlock` gating renews the lease.
    * Rejects `dismissed` when {@link dismissUnlock} is called, and with the device's end cause when it is disabled. A {@link disconnect} leaves it waiting.
    */
   async ensureUnlocked(): Promise<this> {
     this.demandEnabled()
-    if (! this.#isSoftlocked) { return this }
+    if (! this.isSoftlocked) { return this }
     // Read here: a subscriber told of the wait may dismiss it, which clears #unlockWait.
     const wait = (this.#unlockWait ??= makeWait())
     this.align()
@@ -304,7 +319,7 @@ export class Bank {
     void this.#stowLease(lease)
   }
 
-  /** Attach `lease` in place of the current one, and resume every call waiting for an `unlock` gating, unless the lease is within the device's `softlockMillis` of its end.
+  /** Attach `lease` in place of the current one, and resume every call waiting for an `unlock` gating, unless the lease is near its end ({@link isSoftlocked}).
    * On a disabled bank, it evicts `lease` instead, and refuses.
    */
   #attachLease(lease: Lease): void {
@@ -314,7 +329,7 @@ export class Bank {
     }
     this.#lease?.evict()
     this.#lease = lease
-    if (! this.#isSoftlocked) { this.#settleUnlockWait(null) }
+    if (! this.isSoftlocked) { this.#settleUnlockWait(null) }
     this.align()
   }
 
@@ -373,7 +388,7 @@ export class Bank {
   // Only a lock ends the lease in every tab: a disable, as a disconnect, drops this tab's lease alone.
   /** Reject every call waiting in {@link ensureUnlocked} with the device's end cause, stop the janitor, and {@link disconnect}. Internal: call `device.disable`, which ends the device first. */
   disable(): this {
-    this.#settleUnlockWait(this.#device.endCause)
+    this.#settleUnlockWait(this.endCause)
     this.#stopJanitor()
     return this.disconnect()
   }
@@ -509,7 +524,7 @@ export class Bank {
   // so a call to ensureUnlocked asks the user first.
   /** Lock this bank, and announce it, where its lease has passed its end */
   #lockPastLeaseEnd(): void {
-    const leaseEndsAt = this.#leaseEndsAt
+    const { leaseEndsAt } = this
     if ((leaseEndsAt === null) || (Clock.nowMillis() < leaseEndsAt)) { return }
     this.lock()
     this.#device.announce({ kind: 'autolocked' })
@@ -536,7 +551,7 @@ export class Bank {
   }
   // --
 
-  // == [Stats]: stats
+  // == [Stats]: stats, tryStats
 
   /** The bank's storage stats, read from the vaultDB once: how many boxes and gates it has, live and in all, their size in bytes, and the datastore's limits.
    * Works on a locked bank, and on one not yet born. Refuses `need_user` until someone signs in. Nothing refuses a write for being over a limit.
@@ -548,6 +563,9 @@ export class Bank {
     this.demandEnabled()
     return Outcome.valOf(await this.#vaultMinder.tryStatsOnce())
   }
+
+  /** {@link stats}, resolving an `Outcome` instead of throwing. */
+  tryStats(): Promise<Outcome.Outcome<VaultStats>> { return Outcome.outcomeOf(() => this.stats()) }
   // --
 
   // == [Sealing under the lease]: seal, unseal
@@ -578,23 +596,38 @@ export class Bank {
   }
   // --
 
-  // == [Guards]: isEnabled, isLocked, isUnlocked, areRootsLive, demandEnabled, demandRootsLive, demandVaultMinder, isSignedIn, vaultMinder, isSoftlocked, leaseEndsAt, demandLease, rootCars, rootBoxThing, isGateRead, isRootScope
+  // == [Guards]: isEnabled, endCause, isLocked, isSoftlocked, isUnlocked, isUnlockWanted, areRootsLive, demandEnabled, demandRootsLive, demandVaultMinder, isSignedIn, vaultMinder, demandLease, rootCars, rootBoxThing, isGateRead, isRootScope
 
   /** True until its device ends. */
-  get isEnabled(): boolean { return this.#device.isEnabled }
+  get isEnabled(): boolean { return this.endCause === null }
+
+  /** The refusal every call meets once its device ends, or null while it is enabled. */
+  get endCause(): Errors.VaultError | null { return this.#device.endCause }
 
   /** True when no lease is attached. */
   get isLocked(): boolean { return this.#lease === null }
 
+  /** True when locked, or once the attached lease is within the device's `softlockMillis` of its end: {@link ensureUnlocked} then waits for an `unlock` gating, which renews the lease.
+   * Seals and unseals still run until the bank locks.
+   */
+  get isSoftlocked(): boolean {
+    const { leaseEndsAt } = this
+    return (leaseEndsAt === null) || (Clock.nowMillis() >= leaseEndsAt - this.#device.softlockMillis)
+  }
+
   /** True when a lease is attached. */
   get isUnlocked(): boolean { return this.#lease !== null }
+
+  /** True while a call waits in {@link ensureUnlocked}: render the unlock form while it is. */
+  get isUnlockWanted(): boolean { return this.#unlockWait !== null }
 
   /** True while the gate and the root box each model a live record ({@link VaultMinder.areRootsLive}). Refuses `need_user` until someone signs in. */
   get areRootsLive(): boolean { return this.#vaultMinder.areRootsLive }
 
   /** Throw unless {@link isEnabled}. */
   demandEnabled(): this {
-    this.#device.demandEnabled()
+    const { endCause } = this
+    if (endCause !== null) { throw endCause }
     return this
   }
 
@@ -617,15 +650,6 @@ export class Bank {
     if (this.#vaultMinderGiven === null) { throw Throwers.needUser() }
     return this.#vaultMinderGiven
   }
-
-  /** True when locked, or once the attached lease is within the device's `softlockMillis` of its end: {@link ensureUnlocked} then waits for an `unlock` gating, which renews the lease. Seals and unseals still run until the bank locks */
-  get #isSoftlocked(): boolean {
-    const leaseEndsAt = this.#leaseEndsAt
-    return (leaseEndsAt === null) || (Clock.nowMillis() >= leaseEndsAt - this.#device.softlockMillis)
-  }
-
-  /** When the attached lease stops unlocking the bank, or null while locked */
-  get #leaseEndsAt(): EpochMillis | null { return this.#lease?.ends_at ?? null }
 
   /** The attached lease. Demands that the bank is enabled and unlocked. */
   #demandLease(): Lease {
@@ -675,7 +699,7 @@ export class Bank {
 
   /** The stage the snapshot shows: the first of these that applies. */
   #stageOf(): BankStage {
-    if (! this.isEnabled)             { return 'disabled' }
+    if (this.endCause !== null)       { return 'disabled' }
     if (this.#device.userid === null) { return 'signed_out' }
     if (this.areRootsLive)            { return this.isLocked ? 'locked' : 'unlocked' }
     if (this.#lastErr !== null)       { return 'failed' }
@@ -696,16 +720,16 @@ export class Bank {
     if (stage === 'starting')   { return PendingBank }
     if (stage === 'unborn')     { return Object.freeze({ ...PendingBank, stage }) }
     if (stage === 'failed')     { return Object.freeze({ ...PendingBank, stage, lastErr: this.#lastErr }) }
-    const { endCause } = this.#device
+    const { endCause } = this
     const isEnded = endCause !== null
     return Object.freeze({
       stage,
       isLocked:       stage !== 'unlocked',
       isEnded,
       endCause,
-      leaseEndsAt:    isEnded ? null : this.#leaseEndsAt,
+      leaseEndsAt:    isEnded ? null : this.leaseEndsAt,
       lastErr:        null,
-      isUnlockWanted: this.#unlockWait !== null,
+      isUnlockWanted: this.isUnlockWanted,
     })
   }
   // --

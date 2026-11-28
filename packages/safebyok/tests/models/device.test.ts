@@ -483,7 +483,7 @@ describe("device.signin(userid)", () => {
     expect(vaultMinder.makeGetAsk({ modelkind: 'gate', labelpath: TH.GateScope.labelpath })).to.deep.include({ banktok: SX.VoidLifeTok })
     expect(vaultMinder.makeListAsk({ modelkind: 'box', labelpath: 'box' })).to.deep.include({ banktok: SX.VoidLifeTok })
     const bank = await device.birthGating({ passphraseCleartext: TH.TestPassphrase }).attempt()
-    expect(vaultMinder.makeGetAsk({ modelkind: 'gate', labelpath: TH.GateScope.labelpath })).to.deep.include({ banktok: bank.gate.banktok })
+    expect(vaultMinder.makeGetAsk({ modelkind: 'gate', labelpath: TH.GateScope.labelpath })).to.deep.include({ banktok: bank.banktok })
   })
 
   it("shows the vaultDB's refusal as failed where its gate is incompatible, and never rejects", async () => {
@@ -807,7 +807,7 @@ describe("device.inspectable()", () => {
       'active', 'ends_at', 'fmt', 'userid', 'banklabel', 'labelpath', 'wayinkind', 'born_at', 'proved_at', 'gate_labelpath', 'gate_lifepath', 'gate_born_at', 'gate_revtok', 'banktok', 'isEvicted',
     )
     const { proved_at } = lease as { proved_at: number }
-    expect(lease).to.include({ active: true, ends_at: proved_at + device.leaseMillis, born_at: proved_at, labelpath: `lease/${TH.WorldScope.banklabel}`, gate_revtok: maskUuid(bank.gate.revtok), banktok: maskUuid(bank.gate.banktok), wayinkind: 'passphrase', isEvicted: false })
+    expect(lease).to.include({ active: true, ends_at: proved_at + device.leaseMillis, born_at: proved_at, labelpath: `lease/${TH.WorldScope.banklabel}`, gate_revtok: maskUuid(bank.gate.revtok), banktok: maskUuid(bank.banktok), wayinkind: 'passphrase', isEvicted: false })
     bank.lock()
     expect(device.inspectable().lease).to.deep.equal({ active: false })
   })

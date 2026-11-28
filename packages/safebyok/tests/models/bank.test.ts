@@ -2,7 +2,7 @@
 
 import { noop } from 'es-toolkit'
 import { type Mock, afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
-import { Clock, Consts, SX } from 'safebyok-big/internals'
+import { Clock, Consts, Errors, SX } from 'safebyok-big/internals'
 import { Bank } from '../../src/models/bank'
 import { BaseBox } from '../../src/models/base-box'
 import { Box } from '../../src/models/box'
@@ -72,13 +72,13 @@ describe("bank.makeThing(begun)", () => {
   }
 })
 
-describe("bank.gate, bank.rootBox and bank.scope", () => {
+describe("bank.gate, bank.rootBox, bank.banktok and bank.scope", () => {
   it("are the gate and root box its VaultMinder caches, and the banktok of its gate", async () => {
     const { device, bank, gateRecord } = await TH.buildBornBank()
     expect(device.bank).to.equal(bank)
     expect(bank.gate).to.equal(bank.demandVaultMinder().thingAt(TH.GateScope))
     expect(bank.rootBox).to.deep.equal(bank.demandVaultMinder().thingAt(TH.RootScope)!.pickle())
-    expect(bank.gate.banktok).to.equal(gateRecord.banktok).and.equal(TH.FirstBanktok)
+    expect(bank.banktok).to.equal(gateRecord.banktok).and.equal(TH.FirstBanktok)
     expect(bank.gate.stamp).to.deep.include(TH.WorldGateLife)
     expect(bank.scope).to.deep.equal(device.scope)
   })
@@ -93,7 +93,7 @@ describe("bank.gate, bank.rootBox and bank.scope", () => {
     TH.expectSyncRefusal(() => TH.makeDevice({ userid: null }).bank.gate, 'need_user')
     const { bank } = await signedInDevice()
     expect(bank.gate.pickle()).to.deep.equal(TH.gateShellOf())
-    expect(bank.gate.banktok).to.equal(SX.VoidLifeTok)
+    expect(bank.banktok).to.equal(SX.VoidLifeTok)
     TH.expectSyncRefusal(() => bank.rootBox)
   })
 })
@@ -199,7 +199,7 @@ describe("bank.getSnapshot() and bank.subscribe(listener)", () => {
     const counter = TH.countCalls(bank.subscribe)
     device.disable()
     expect(counter.calls).to.eq(1)
-    expect(bank.getSnapshot()).to.deep.equal({ stage: 'disabled', isLocked: true, isEnded: true, endCause: device.endCause, leaseEndsAt: null, lastErr: null, isUnlockWanted: false })
+    expect(bank.getSnapshot()).to.deep.equal({ stage: 'disabled', isLocked: true, isEnded: true, endCause: bank.endCause, leaseEndsAt: null, lastErr: null, isUnlockWanted: false })
     expect(bank.getSnapshot().endCause).to.equal(device.endCause).and.include({ refusalkind: 'disabled' })
   })
 
@@ -284,36 +284,36 @@ function setClockPastEveryReadTc(): void {
 describe("a bank's softlock, near its lease's end", () => {
   it("turns on softlockMillis before the lease ends, on the device's bank and gate alike", async () => {
     const { bank } = await TH.buildBornBank({ device: TH.makeDevice({}, { autolockMinutes: 600, softlockMinutes: 10 }) })
-    expect(bank.getSnapshot().leaseEndsAt).to.eq(TH.T0 + (600 * Consts.MinuteMillis))
-    expect(TH.readSoftlocked(bank)).to.be.false
-    vi.setSystemTime(bank.getSnapshot().leaseEndsAt! - (10 * Consts.MinuteMillis) - 1)
-    expect(TH.readSoftlocked(bank)).to.be.false
-    vi.setSystemTime(bank.getSnapshot().leaseEndsAt! - (10 * Consts.MinuteMillis))
-    expect(TH.readSoftlocked(bank)).to.be.true
+    expect(bank.leaseEndsAt).to.eq(TH.T0 + (600 * Consts.MinuteMillis))
+    expect([bank.isSoftlocked, bank.gate.isSoftlocked]).to.deep.equal([false, false])
+    vi.setSystemTime(bank.leaseEndsAt! - (10 * Consts.MinuteMillis) - 1)
+    expect(bank.isSoftlocked).to.be.false
+    vi.setSystemTime(bank.leaseEndsAt! - (10 * Consts.MinuteMillis))
+    expect([bank.isSoftlocked, bank.gate.isSoftlocked]).to.deep.equal([true, true])
     expect([bank.isLocked, bank.getSnapshot().stage]).to.deep.equal([false, 'unlocked'])
   })
 
   it("is on while the bank is locked", async () => {
     const { bank } = await TH.buildBornBank()
     bank.lock()
-    expect(TH.readSoftlocked(bank)).to.be.true
+    expect(bank.isSoftlocked).to.be.true
   })
 
   it("has ensureUnlocked wait, though the bank shows unlocked, for an `unlock` gating that renews the lease", async () => {
     const { bank } = await TH.buildBornBank({ device: TH.makeDevice({}, { autolockMinutes: 600 }) })
-    const nearEnd = bank.getSnapshot().leaseEndsAt! - Consts.MinuteMillis
+    const nearEnd = bank.leaseEndsAt! - Consts.MinuteMillis
     vi.setSystemTime(nearEnd)
     const ensuring = bank.ensureUnlocked()
     expect(bank.getSnapshot()).to.include({ stage: 'unlocked', isUnlockWanted: true })
     await bank.gate.unlock({ passphraseCleartext: TH.TestPassphrase })
     expect(await ensuring).to.equal(bank)
     expect(bank.getSnapshot().isUnlockWanted).to.be.false
-    expect([bank.getSnapshot().leaseEndsAt, TH.readSoftlocked(bank)]).to.deep.equal([nearEnd + (600 * Consts.MinuteMillis), false])
+    expect([bank.leaseEndsAt, bank.isSoftlocked]).to.deep.equal([nearEnd + (600 * Consts.MinuteMillis), false])
   })
 
   it("leaves a call that wants the bank unlocked alone before the softlock: ensureUnlocked resolves at once", async () => {
     const { bank } = await TH.buildBornBank({ device: TH.makeDevice({}, { autolockMinutes: 600 }) })
-    vi.setSystemTime(bank.getSnapshot().leaseEndsAt! - (11 * Consts.MinuteMillis))
+    vi.setSystemTime(bank.leaseEndsAt! - (11 * Consts.MinuteMillis))
     expect(await bank.ensureUnlocked()).to.equal(bank)
     expect(bank.getSnapshot().isUnlockWanted).to.be.false
   })
@@ -476,8 +476,8 @@ describe("a lease shared by the tabs of one deviceDB", () => {
   it("unlocks a tab as it signs in under the lease another tab stowed", async () => {
     const { first, second } = await twoTabs()
     expect(second.bank.getSnapshot().stage).to.eq('unlocked')
-    expect(second.bank.inspectable()).to.deep.equal(first.device.bank.inspectable())
-    expect(second.bank.getSnapshot().leaseEndsAt).to.eq(first.device.bank.getSnapshot().leaseEndsAt)
+    expect(second.bank.leaseLoggable).to.deep.equal(first.device.bank.leaseLoggable)
+    expect(second.bank.leaseEndsAt).to.eq(first.device.bank.leaseEndsAt)
   })
 
   it("unlocks a tab from its root shelf before the vaultDB answers", async () => {
@@ -512,7 +512,7 @@ describe("a lease shared by the tabs of one deviceDB", () => {
     vi.setSystemTime(TH.T0 + Consts.MinuteMillis)
     await first.bank.gate.unlock({ passphraseCleartext: TH.TestPassphrase })
     await settle()
-    expect(second.bank.getSnapshot().leaseEndsAt).to.eq(TH.T0 + Consts.MinuteMillis + second.leaseMillis)
+    expect(second.bank.leaseEndsAt).to.eq(TH.T0 + Consts.MinuteMillis + second.leaseMillis)
   })
 
   it("starts the next life at an unlock after a lock in any tab, which every tab takes up", async () => {
@@ -554,11 +554,11 @@ describe("a lease shared by the tabs of one deviceDB", () => {
     vi.setSystemTime(TH.T0 + Consts.MinuteMillis)
     await first.bank.gate.unlock({ passphraseCleartext: TH.TestPassphrase })
     await settle()
-    const endsAt = second.bank.getSnapshot().leaseEndsAt
+    const endsAt = second.bank.leaseEndsAt
     deviceDB._cheat_leases().set(MemoryDeviceDB.ckeyOf(TH.WorldLeaseScope), await TH.liveLeaseRecordOf({ revseq: 0 }))
     await deviceDB.stowLease(TH.leaseTombstoneOf({ userid: 'u2' }))
     await settle()
-    expect([first.device.bank.getSnapshot().leaseEndsAt, second.bank.getSnapshot().leaseEndsAt]).to.deep.equal([endsAt, endsAt])
+    expect([first.device.bank.leaseEndsAt, second.bank.leaseEndsAt]).to.deep.equal([endsAt, endsAt])
     expect(onBadNews).not.toHaveBeenCalled()
   })
 
@@ -566,18 +566,18 @@ describe("a lease shared by the tabs of one deviceDB", () => {
     const { first, second, deviceDB, vaultDB } = await twoTabs()
     await changeGateElsewhere(vaultDB)
     const softlockEnd = Clock.nowMillis() + second.softlockMillis
-    expect([first.device.bank.getSnapshot().leaseEndsAt, second.bank.getSnapshot().leaseEndsAt]).to.deep.equal([softlockEnd, softlockEnd])
-    expect([TH.readSoftlocked(first.device.bank), TH.readSoftlocked(second.bank)]).to.deep.equal([true, true])
+    expect([first.device.bank.leaseEndsAt, second.bank.leaseEndsAt]).to.deep.equal([softlockEnd, softlockEnd])
+    expect([first.device.bank.isSoftlocked, second.bank.isSoftlocked]).to.deep.equal([true, true])
     expect(await storedLeaseOf(deviceDB)).to.include({ am: 'a', lifeseq: Lifeseq.ofLifenum(0), revseq: 1, ends_at: softlockEnd })
   })
 
   it("leaves the lease's end alone at a gate change where it comes before the softlock's", async () => {
     const { first, second, deviceDB, vaultDB } = await twoTabs()
-    const nearEnd = first.device.bank.getSnapshot().leaseEndsAt! - Consts.MinuteMillis
+    const nearEnd = first.device.bank.leaseEndsAt! - Consts.MinuteMillis
     vi.setSystemTime(nearEnd)
     const stow = vi.spyOn(deviceDB, 'stowLease')
     await changeGateElsewhere(vaultDB)
-    expect(second.bank.getSnapshot().leaseEndsAt).to.eq(nearEnd + Consts.MinuteMillis)
+    expect(second.bank.leaseEndsAt).to.eq(nearEnd + Consts.MinuteMillis)
     expect(stow).not.toHaveBeenCalled()
   })
 
@@ -589,18 +589,18 @@ describe("a lease shared by the tabs of one deviceDB", () => {
     const later = TH.makeDevice({}, { vaultDB, deviceDB })
     await later.signin(TH.WorldScope.userid)
     await settle()
-    expect([later.bank.isUnlocked, later.bank.getSnapshot().leaseEndsAt]).to.deep.equal([true, Clock.nowMillis() + later.softlockMillis])
+    expect([later.bank.isUnlocked, later.bank.leaseEndsAt]).to.deep.equal([true, Clock.nowMillis() + later.softlockMillis])
   })
 
   it("leaves the gate stored as it is where a lease it takes up cites a newer revision of the gate", async () => {
     const { second, deviceDB, vaultDB } = await twoTabs()
     const gateStored = structuredClone(vaultDB._cheat_things(TH.WorldScope).gate.get(TH.GateScope.labelpath))
-    const [stored, loggableBefore] = [await storedLeaseOf(deviceDB) as LiveOf<LeaseRecord>, second.bank.inspectable()]
+    const [stored, loggableBefore] = [await storedLeaseOf(deviceDB) as LiveOf<LeaseRecord>, second.bank.leaseLoggable]
     await deviceDB.stowLease({ ...stored, ...Lease.nextRevisionOf(stored), gate_revseq: stored.gate_revseq + 1, gate_revtok: TH.OtherRevtok })
     await settle()
     expect(vaultDB._cheat_things(TH.WorldScope).gate.get(TH.GateScope.labelpath)).to.deep.equal(gateStored)
-    expect(second.bank.inspectable()).to.not.deep.equal(loggableBefore)
-    expect([second.bank.isUnlocked, TH.readSoftlocked(second.bank)]).to.deep.equal([true, false])
+    expect(second.bank.leaseLoggable).to.not.deep.equal(loggableBefore)
+    expect([second.bank.isUnlocked, second.bank.isSoftlocked]).to.deep.equal([true, false])
   })
 
   it("drops the lease in a tab that disconnects alone, and takes it up again as it connects", async () => {
@@ -806,8 +806,8 @@ describe("the default onLifecycle", () => {
   })
 })
 
-describe("bank.stats()", () => {
-  it("answers the stats vault.stats() does, with no unlock", async () => {
+describe("bank.stats() and bank.tryStats()", () => {
+  it("answer the stats vault.stats() does, with no unlock", async () => {
     // stats @example
     const { bank, device, vault } = await TH.buildBornVault()
     bank.lock()
@@ -816,9 +816,10 @@ describe("bank.stats()", () => {
     expect(box.size + gate.size).to.be.below(0.9 * max.size)
     expect(stats.box).to.deep.include({ count: 1, live_count: 1 })
     expect(stats).to.deep.equal(await vault.stats())
+    expect(await device.bank.tryStats()).to.deep.equal({ ok: true, val: stats })
   })
 
-  it("answers for a bank not yet born, which has no box or gate", async () => {
+  it("answer for a bank not yet born, which has no box or gate", async () => {
     const { bank } = await signedInDevice()
     const { box, gate } = await bank.stats()
     expect(box).to.deep.include({ count: 0, live_count: 0 })
@@ -831,6 +832,7 @@ describe("bank.stats()", () => {
     const read = vi.spyOn(bank.device.vaultDB, 'tryStats')
     device.disable()
     await TH.expectRefusal(device.bank.stats(), 'disabled')
+    expect(await device.bank.tryStats()).to.deep.include({ ok: false })
     expect(read).not.toHaveBeenCalled()
   })
 })
@@ -953,7 +955,8 @@ describe("a bank whose device is disabled", () => {
     device.disable()
     expect(evict).toHaveBeenCalledTimes(1)
     expect([bank.isLocked, bank.isEnabled, device.isEnabled]).to.deep.equal([true, false, false])
-    expect(TH.expectSyncRefusal(() => bank.demandEnabled(), 'disabled')).to.equal(device.endCause)
+    expect(bank.endCause).to.equal(device.endCause).and.include({ refusalkind: 'disabled' })
+    expect(TH.expectSyncRefusal(() => bank.demandEnabled(), 'disabled')).to.equal(bank.endCause)
   })
 })
 
@@ -981,7 +984,16 @@ describe("the bank's Things, beside a gate verb", () => {
     const { bank, device } = await TH.buildBornBank()
     const post = await bank.gate.replacePassphrase({ passphraseCleartext: TH.TestPassphrase, nextPassphraseCleartext: 'another horse battery staple' })
     expect(device.bank.demandVaultMinder().thingAt(TH.GateScope)?.pickle()).to.deep.equal(post.pickle())
-    expect(post.pickle()).to.include({ banktok: bank.gate.banktok, labelpath: TH.ThingBank.banklabel })
+    expect(post.pickle()).to.include({ banktok: bank.banktok, labelpath: TH.ThingBank.banklabel })
   })
 })
 
+describe("bank.tellBadNews(badnews)", () => {
+  it("passes the news to its device's onBadNews", async () => {
+    const onBadNews = vi.fn()
+    const { bank } = await TH.buildBornBank({ device: TH.makeDevice({}, { onBadNews }) })
+    bank.tellBadNews([new Errors.VaultError('storage_unavailable', "Down.")])
+    await TH.eventually(() => onBadNews.mock.calls.length === 1)
+    expect(onBadNews.mock.calls[0]?.[0]).to.deep.include({ device: bank.device })
+  })
+})
