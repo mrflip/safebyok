@@ -63,7 +63,6 @@ export class Gate extends Thing<GateRecord, ThingScope, GateStamp, Adoptable<Gat
 
   /** This gate's stamp: every Thing field of the revision it models but its `label` and `lifeseq`. A lease cites it. */
   get stamp(): GateStamp { return GateChecks.stamp.parse(this.demandLive()) }
-
   // --
 
   // == [Construction]: make, constructor, adopt, makeRecord, makeNextRecord

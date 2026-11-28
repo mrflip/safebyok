@@ -14,7 +14,7 @@ import { type Thingkind, PerKindChecks, policiesByModelkind } from './shapes-thi
  * The birth ask leaves its two records unchecked, for `GateChecks.record` and `BoxChecks.record`.
  */
 export const BankChecks = Object.freeze({
-  birthAsk:      AskChecks.birthBankAsk,
+  birthAsk: AskChecks.birthBankAsk,
 })
 
 /** The checks of a gate's Thing: its record, its citation, what is stored of it, the storage policies it may name, and its labelpath.
