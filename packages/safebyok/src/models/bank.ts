@@ -97,7 +97,7 @@ export class Bank {
   }
 
   // A bank of a life replaced since reads the root box of the life that replaced it: its boxes refuse as of another root box.
-  /** The root box's record, as last received. Every box of this bank is under it. Refuses `record_conflict` until a live root box is received. */
+  /** The root box's record, as last received. Every box of this bank is under it. Refuses `need_user` until someone signs in, and `record_conflict` until a live root box is received. */
   get rootBox(): BoxRecord {
     const root = this.#rootBoxThing().pickle()
     if (root.am !== 'a') { throw Throwers.rootBoxNotHeard() }
@@ -598,7 +598,7 @@ export class Bank {
     return this
   }
 
-  /** Demand that the gate and the root box each model a live record, and return this bank. */
+  /** Demand that the gate and the root box each model a live record, and return this bank. Refuses `need_user` until someone signs in. */
   demandRootsLive(): this {
     for (const root of [this.gate, this.#rootBoxThing()]) {
       if (! isLive(root)) { throw Throwers.thingNotLive(root.labelpath) }
