@@ -13,7 +13,7 @@ than the latest work: read each ruling beside what it quotes.
 * **The pre-squash tips** are `6f2859b` (#949), `549c208` (#950) and `5d25b04` (#951). No tag for them is pushed.
 * **#950's and #951's bodies** still describe the split as it was before the renames moved; their titles are corrected.
 * **#952** is reviewed (`thread-reviewer`, opus, medium: nothing significant), style-checked (`style-reviewer`, sonnet),
-  and green in CI at `2eecb6c`. It stays a draft: the Coach takes it out.
+  and green in CI at `fa7b9a5`; the restore after it is green under `pnpm justify`. It stays a draft: the Coach takes it out.
 * **#952's body is out of date**: it describes the first round only.
 
 ## What #952 has, in the order built
@@ -29,8 +29,7 @@ than the latest work: read each ruling beside what it quotes.
    builds every lease.
 7. The bank trusts its stage: one throwing accessor for the VaultMinder, `connect` and `signin` decide once what to
    start, and `areRootsLive` is the VaultMinder's, with the bank forwarding.
-8. **Unread public members of `Bank` and `Gate` removed (`7e180f9`). The Coach has since ruled to keep them: see
-   *Under way*.**
+8. Unread public members of `Bank` and `Gate` were removed (`7e180f9`), then restored on the Coach's ruling (`2aff118`).
 
 ## Rulings, the Coach's, 2026-11-28
 
@@ -65,12 +64,13 @@ than the latest work: read each ruling beside what it quotes.
   bank." This replaces the earlier go-ahead to remove them, which had been built.
 * **TODO: rename `VoidSentinel` to `EmptyThing`.** Recorded in `TODO.md`, not built.
 
-## Under way
+## Restored
 
-* **Restoring the members `7e180f9` removed** (a sonnet worker): the bank's `banktok`, `tryStats()`, `tellBadNews()`,
-  `leaseLoggable`, `endCause`, `isUnlockWanted`, and `isSoftlocked` and `leaseEndsAt` public again; the gate's `seal`,
-  `unseal`, `lock`, `ensureUnlocked`, `dismissUnlock`, and its status getters. `bank.vaultMinder` (nullable) stays
-  removed: it went under the stage rule, not as unread.
+* **The members `7e180f9` removed are back** (`2aff118`): the bank's `banktok`, `tryStats()`, `tellBadNews()`,
+  `leaseLoggable`, `endCause`, `isUnlockWanted`, `isSoftlocked` and `leaseEndsAt`; the gate's `seal`, `unseal`, `lock`,
+  `ensureUnlocked`, `dismissUnlock` and its status getters, each a one-line forward to the bank's. Their tests are back,
+  and the test helper `TH.readSoftlocked` is gone. `bank.vaultMinder` (nullable) stays removed: it went under the stage
+  rule, not as unread.
 
 ## Open, awaiting the Coach
 
