@@ -146,3 +146,5 @@ The backlog of the new core, `packages/safebyok`. `TODO-big.md` is the backlog o
   holder starves a visible tab of events. Try it on a real iOS device (Playwright's WebKit is desktop WebKit, and does
   not reproduce iOS's background suspension); the remedy, if needed, releases the lock when the page is hidden and asks
   again when it is shown (the Coach, 2026-11-25, on #915).
+* **Rename `VoidSentinel` to `EmptyThing`** (the Coach, 2026-11-28). The type and its 67 uses across 21 files outside
+  safebyok-big, with the checks, phrases and doc blocks that say "void sentinel".

@@ -1,65 +1,104 @@
-# gate_always: handoff, 2026-11-28
+# gate_always: handoff, 2026-11-28 (second)
 
-A workshop (`/workshop`): the Coach and the agent decide by consensus, and workers build each round.
+A workshop (`/workshop`): the Coach and the agent decide by consensus, and workers build each round, each on a model
+chosen for its task. The Coach is catching up on the thread's reports, so a ruling here may answer an earlier report
+than the latest work: read each ruling beside what it quotes.
 
-## State
+## Where things stand
 
 * **The stack, bottom first:** #949 (1 commit), #950 (4 commits by code area, with #951's `ante` to `prior` and
-  `bankRows` to `bankRecords` renames moved in), #951 (1 commit), #952 (this thread, draft).
-* **#950's first three commits are red on purpose**: the renames are split by area, and only its tip builds. Its tip is a
-  tree that did not exist before the squash; CI proves it, not a local `pnpm justify`.
+  `bankRows` to `bankRecords` renames moved in), #951 (1 commit), #952 (this thread, draft, branch
+  `claude/zen-tesla-jvdtuk`, carries `ci`).
+* **#950's first three commits are red on purpose**: only its tip builds. CI is green on that tip.
 * **The pre-squash tips** are `6f2859b` (#949), `549c208` (#950) and `5d25b04` (#951). No tag for them is pushed.
 * **#950's and #951's bodies** still describe the split as it was before the renames moved; their titles are corrected.
-* **#952** has the bank's gate change (`d515f3f`), the hunt's eleven commits by rule family, four comment fixes in
-  `bank.ts`, and a security.md entry. `pnpm justify` is green on its tip. It has had no `thread-reviewer`.
+* **#952** is reviewed (`thread-reviewer`, opus, medium: nothing significant), style-checked (`style-reviewer`, sonnet),
+  and green in CI at `2eecb6c`. It stays a draft: the Coach takes it out.
+* **#952's body is out of date**: it describes the first round only.
 
-## How the Coach wants the work run
+## What #952 has, in the order built
 
-* Obvious corrections only in a hunt: no up-down calls brought back, bar one that recurs and needs a single ruling.
-* Each subagent's model is chosen to suit its task, and named in the spawn.
-* The bank does not check whether it has a gate or whether the gate is live: an operation that needs a live gate fails
-  at its own existing check.
+1. The bank always has its gate from sign-in on (`VaultMinder.ensureRootCars()`), modelling the shell until one is stored.
+2. A hunt-and-correct over `packages/safebyok`'s comments, doc blocks and test titles, and a Goofus pass over `bank.ts`
+   and `gate.ts`.
+3. `need_user`, a refusal kind of its own (safebyok-big's list gains it), thrown by `needUser()`.
+4. `bank.life` and `BankLife` removed; `Bank.makeThing` dispatches to each class's `make`; `bank.stats()` demands no live roots.
+5. Callers pass the gate whole and the callee picks its six `GateLife` fields; `gate.life` and the nested `ProvableGate`
+   are gone. No ctx byte moved.
+6. A gate reaches no device: its gatings get `provingDevice` and `demandEnabled` through the bank's friend, and the bank
+   builds every lease.
+7. The bank trusts its stage: one throwing accessor for the VaultMinder, `connect` and `signin` decide once what to
+   start, and `areRootsLive` is the VaultMinder's, with the bank forwarding.
+8. **Unread public members of `Bank` and `Gate` removed (`7e180f9`). The Coach has since ruled to keep them: see
+   *Under way*.**
 
-## Rulings
+## Rulings, the Coach's, 2026-11-28
 
-* **Squash #949 as it is; move #951's mechanical renames into #950; squash each, #950 by code area, with no justify
-  run on each commit** (the Coach, 2026-11-28). Done.
-* **A bank always has a gate, whatever its stage: at times the gate models the shell** (the Coach, 2026-11-28). Built
-  in `d515f3f`, from sign-in on. Before sign-in there is no userid to make a gate under: `bank.gate` and
-  `areRootsLive` refuse `need_user` there, by the later rulings below (`need_user`, no gate when there is no user, the
-  bank trusts its stage).
+* **Squash #949 as it is; move #951's mechanical renames into #950; squash each, #950 by code area.** Done.
+* **A bank always has a gate, whatever its stage: at times the gate models the shell.** Done, from sign-in on.
+* **No gate when there is no user** ("I don't feel strongly about it"). No stand-in gate is built.
+* **`need_user` only where it is honest:** "if a natural condition check is clearly due to the absence of a user, that will
+  be a better refusal name than the second order consequence of it... But I don't want code with more branching, or
+  claiming a reason which is a guess. For react, same thing: use it when it is an honest tailwind for debugging." React
+  is unchanged: its no-user check has two causes.
+* **VOCABULARY forbids unlock as the name of an object, not as a noun:** "code-wise it's an action, with adjectivally
+  unlock events." And "Leave react react-y": `const unlock = bank.useUnlock()` stands.
+* **"Report but never hold on to a refusal over writing clean code."** And: "back compat is strictly out of bounds: not
+  necessary, not wanted. There's been no public release."
+* **`bank.life` is removed, "as other unneeded code is too".** Done.
+* **`Bank.makeThing` "should look at the modelkind and dispatch to the right make function, which actually knows what to
+  validate".** Done. That `begun` is parsed twice, once to read the modelkind: "Yes good".
+* **`bank.stats` "should not look for trouble it doesn't need, unless that's a side effect of a shared precondition
+  check".** Done.
+* **Callers pass the gate and the callee picks** ("Go for it"). The places that use the six fields "can slice down if
+  needed; chances are decent they don't need to: consistency checks only insist on overlapping fields being equal." One
+  stays sliced: a proving's stored copy, compared by `===` between two provings.
+* **The bank hands the gating's friend what it needs of the device; `gate.device` goes** ("That sounds right"). Done.
+* **The bank trusts its stage** ("Perfectly put"): "The bank learns what it has at its lifecycle verbs, once. Code that
+  runs inside a stage trusts that stage." The test: "if the false branch can be reached only by a mis-built bank, or by a
+  stage the caller cannot be in, delete the check." Without `as` casts: "Throwing accessors or stub mimics help." It does
+  not remove a branch whose two answers are both normal, a public entrypoint's one guard, or validation of what storage or
+  a host hands in. Kept on purpose: `#followStored`'s `areRootsLive` guard, since a gate's tombstone keeps its lifepath.
+* **`areRootsLive` is the VaultMinder's, and the bank forwards** ("Go ahead on your proposals"). Done.
+* **"Keep the Bank fields. Gate should duck type as its record."** And of the gate's forwarders to its bank: "Keep the gate
+  ones for the moment -- some of the ones on that list look like things other methods should be calling on this not
+  bank." This replaces the earlier go-ahead to remove them, which had been built.
+* **TODO: rename `VoidSentinel` to `EmptyThing`.** Recorded in `TODO.md`, not built.
 
-* **Before sign-in, a "need user" refusal** (the Coach, 2026-11-28). Built as the kind `need_user`, thrown by
-  `needUser()`, in the core. safebyok-react's own no-user refusal still throws `absent_vault`: not ruled.
-* **No gate when there is no user** (the Coach, 2026-11-28, "I don't feel strongly about it"). The boundary stays;
-  eleven checks in the core's `src/` cover it, one of them about the gate (`areRootsLive`). No stand-in gate is built.
-* **VOCABULARY forbids unlock as the name of an object, not as a noun** (the Coach, 2026-11-28): "code-wise it's an
-  action, with adjectivally unlock events". Done. Prose such as "an unlock in another tab" stands.
-* **Report a refusal that changes, never hold clean code back for it; back compat is out of bounds** (the Coach,
-  2026-11-28): "not necessary, not wanted. There's been no public release."
-* **An obvious Goofus pass** over `bank.ts` and `gate.ts` (the Coach, 2026-11-28). Done: nine commits, no contract changed.
+## Under way
 
-* **`bank.life` is removed, "as other unneeded code is too"** (the Coach, 2026-11-28). Done, with `BankLife`.
-* **`Bank.makeThing` dispatches by modelkind to the right `make`, "which actually knows what to validate"** (the Coach).
-  Done: `Box.make` now checks its bank's scope, as `Gate.make` does.
-* **`bank.stats` "should not look for trouble it doesn't need"** (the Coach). Done: it demands no live roots.
-* **`need_user` only where it is honest** (the Coach): "if a natural condition check is clearly due to the absence of a
-  user, that will be a better refusal name than the second order consequence of it... But I don't want code with more
-  branching, or claiming a reason which is a guess. For react, same thing." It replaces the earlier ruling above.
-* **Callers pass the gate and the callee picks; `gate.life` and the nested `ProvableGate` go; `GateLife` names the six
-  bound fields** (the Coach: "Go for it"). The places that use the shape "can slice down if needed; chances are decent
-  they don't need to: consistency checks only insist on overlapping fields being equal."
-* **The bank hands the gating's friend what it needs of the device; `gate.device` goes** (the Coach: "That sounds right").
-* **The bank trusts its stage** (the Coach: "Perfectly put"): "The bank learns what it has at its lifecycle verbs, once.
-  Code that runs inside a stage trusts that stage." The test: "if the false branch can be reached only by a mis-built
-  bank, or by a stage the caller cannot be in, delete the check." Without `as` casts: "Throwing accessors or stub mimics
-  help." It does not remove a branch whose two answers are both normal, a public entrypoint's one guard, or validation of
-  what storage or a host hands in.
-* **`areRootsLive` is the VaultMinder's, and the bank forwards** (the Coach: "Go ahead on your proposals").
-* **Unread public members go**: the gate's forwarders to the bank, its unread record getters, and the bank's `banktok`,
-  `tryStats`, `tellBadNews`, `leaseLoggable`. The gate's form verbs and `Bank.birth` stay (the same go-ahead).
-* **"Leave react react-y"** (the Coach): `const unlock = bank.useUnlock()` stands, and VOCABULARY says so.
+* **Restoring the members `7e180f9` removed** (a sonnet worker): the bank's `banktok`, `tryStats()`, `tellBadNews()`,
+  `leaseLoggable`, `endCause`, `isUnlockWanted`, and `isSoftlocked` and `leaseEndsAt` public again; the gate's `seal`,
+  `unseal`, `lock`, `ensureUnlocked`, `dismissUnlock`, and its status getters. `bank.vaultMinder` (nullable) stays
+  removed: it went under the stage rule, not as unread.
 
 ## Open, awaiting the Coach
 
-1. **#952 wants a `thread-reviewer`** (opus) before it leaves draft, once the two rounds under way are in.
+1. **Which of the gate's forwarders should other code call on the gate, not the bank?** The Coach's remark above. Today
+   every caller of `seal`, `unseal`, `lock` and `ensureUnlocked` uses the bank's.
+2. **`scope` on `Thing`.** The Coach asked why it is not there. It is declared abstract on `Thing` because of the class's
+   `ScopeT` type parameter; `Gate` and `Box` each implement it as the same line, `ThingChecks.thingScope.parse(this)`. The
+   agent's lean, firm: make it concrete on `Thing` and drop `ScopeT`.
+3. **`Box.make`'s and `Gate.make`'s bank-scope check** is a separate `Validator.demandConsistent(StampChecks.bankScope
+   .parse(seen), bank.scope, { kind: 'record_conflict' })` after the argument parse. The agent's lean, moderate: one
+   `StampChecks.bankScope.parseConsistent(seen, bank.scope, { kind: 'record_conflict' })`.
+4. **Why does the bank keep a set of vaults?** VOCABULARY says a vault is "One per bank"; one production call fills the
+   set. The agent's lean, moderate: the device, which makes the one vault, connects and disconnects it; `#vaults`,
+   `hostVault` and `HostedVault` go.
+5. **The birth still reaches the device directly** (`BirthGating` reads `device.demandEnabled`, `device.bank`,
+   `device.scope`). The agent's lean: through its friend, as the other gatings go.
+6. **`device.vaultTSQ`'s second check** claims `disabled` for a state only a mis-built device reaches. Lean: delete it.
+7. **`device.signin()`'s catch asks `bank.areRootsLive`**, which refuses `need_user` if `VaultMinder.make` threw, so
+   `signin` can reject though its doc says it never does. Lean: show the refusal without asking.
+8. **`replacePassphrase` judges strength twice**, once before the key derivation and once inside `buildNovel`. Lean: keep,
+   with a `//` saying the early refusal saves the derivation, if that is its reason.
+9. **Two multi-clause test titles** (`thing-car.test.ts` "has when its Thing's last news was read: ...";
+   `bank.test.ts` "refuse 'bank_locked' while the bank is locked, and its device's end cause ...") want splitting.
+10. **No one has checked that each rewritten doc block reads as plain English**: the documentarian's job.
+
+## For whoever picks this up
+
+* Worker worktrees are under `.claude/worktrees/`; their local branches (`hunt-obvious`, `goofus-pass`, `need-user`,
+  `round-two`, `gate-ducks`, `trust-the-stage`, `style-pass`) are all picked onto the branch already.
+* The reviewer's four commits use the prefixes `safebyok:` and `changeset:`, which PROCESS.md's table does not have.
+* A draft's CI runs only on a push made after the `ci` label; #952 has it.
