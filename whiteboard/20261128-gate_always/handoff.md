@@ -25,8 +25,9 @@ A workshop (`/workshop`): the Coach and the agent decide by consensus, and worke
 * **Squash #949 as it is; move #951's mechanical renames into #950; squash each, #950 by code area, with no justify
   run on each commit** (the Coach, 2026-11-28). Done.
 * **A bank always has a gate, whatever its stage: at times the gate models the shell** (the Coach, 2026-11-28). Built
-  in `d515f3f`, from sign-in on. Before sign-in there is no userid to make a gate under: `bank.gate` refuses
-  `absent_vault` there, and `areRootsLive` answers false. The Coach has not ruled on that boundary.
+  in `d515f3f`, from sign-in on. Before sign-in there is no userid to make a gate under: `bank.gate` and
+  `areRootsLive` refuse `need_user` there, by the later rulings below (`need_user`, no gate when there is no user, the
+  bank trusts its stage).
 
 * **Before sign-in, a "need user" refusal** (the Coach, 2026-11-28). Built as the kind `need_user`, thrown by
   `needUser()`, in the core. safebyok-react's own no-user refusal still throws `absent_vault`: not ruled.
