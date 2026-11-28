@@ -70,7 +70,7 @@ describe("bank.gate.unlock(cleartexts)", () => {
     const make = vi.spyOn(Lease, 'make')
     expect(await bank.gate.unlock({ passphraseCleartext: TH.TestPassphrase })).to.equal(bank.gate)
     expect(bank.isUnlocked).to.be.true
-    expect(make.mock.calls[0]![0]).to.include({ banktok: bank.banktok, gate_labelpath: TH.GateScope.labelpath, gate_lifepath: TH.Life0, gate_born_at: bank.gate.born_at, gate_revtok: bank.gate.revtok, wayinkind: 'passphrase' })
+    expect(make.mock.calls[0]![0]).to.include({ banktok: bank.gate.banktok, gate_labelpath: TH.GateScope.labelpath, gate_lifepath: TH.Life0, gate_born_at: bank.gate.born_at, gate_revtok: bank.gate.revtok, wayinkind: 'passphrase' })
   })
 
   it("unlocks by the passkey, and zeroes its answer", async () => {

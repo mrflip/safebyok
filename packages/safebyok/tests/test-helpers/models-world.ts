@@ -9,7 +9,7 @@
 
 import { type Mock, type MockInstance, afterEach, beforeEach, vi } from 'vitest'
 import type { Deriver } from 'safebyok-big/internals'
-import { Consts, Crypto, GX, SX } from 'safebyok-big/internals'
+import { Consts, Crypto, GX, Outcome, SX } from 'safebyok-big/internals'
 import { anyStrengthChecker, quietLogger, testDeriver } from 'safebyok-big/testing'
 import { Bank } from '../../src/models/bank'
 import type { Box } from '../../src/models/box'
@@ -32,7 +32,7 @@ import { MemoryVaultDB } from '../../src/storage/memory-vault-db'
 import type { BirthBankAsk } from '../../src/shapes/shapes-asks'
 import type { BirthBankAnswer } from '../../src/shapes/shapes-answers'
 import type { VaultDB } from '../../src/storage/vault-db'
-import { type Banktok, type Userid, Lifeseq } from '../../src/shapes/primitives'
+import { type Userid, Lifeseq } from '../../src/shapes/primitives'
 
 // == [Time]: T0, useFakeClock
 
@@ -136,14 +136,14 @@ export function passkeyAnswerOf(overrides: Partial<GX.PasskeyAnswer> = {}): GX.P
 export function copyOfAnswer(answer: GX.PasskeyAnswer): GX.PasskeyAnswer { return { ...answer, prfBytes: new Uint8Array(answer.prfBytes) } }
 // --
 
-// == [A born bank]: LiveGate, LiveBank, liveGateOf, livePickleOf, BornBankGiven, BornBank, buildBornBank, BornVault, buildBornVault
+// == [A born bank]: LiveGate, LiveBank, liveGateOf, livePickleOf, BornBankGiven, BornBank, buildBornBank, BornVault, buildBornVault, isSoftlocked
 
 // The narrowed members come first: TypeScript reads an intersection's methods as overloads, in order.
 /** A gate that models a live record: its pickle is whole and its wayins present. */
 export type LiveGate = { pickle(): LiveOf<GateRecord>, readonly wayins: Wayins } & Gate
 
-/** A bank whose gate models a live record, as a born bank's does: its banktok present, and its gate's pickle whole. */
-export type LiveBank = { readonly banktok: Banktok, readonly gate: LiveGate } & Bank
+/** A bank whose gate models a live record, as a born bank's does: its gate's pickle whole. */
+export type LiveBank = { readonly gate: LiveGate } & Bank
 
 /** `gate`, narrowed to a {@link LiveGate}. Throws where it models the shell or a tombstone. */
 export function liveGateOf(gate: Gate): LiveGate {
@@ -209,6 +209,15 @@ export interface BornVault extends BornBank {
 export async function buildBornVault(given: BornBankGiven = {}): Promise<BornVault> {
   const born = await buildBornBank(given)
   return { ...born, vault: born.device.vault!, vaultTSQ: born.device.vaultTSQ }
+}
+
+/** True where `bank.ensureUnlocked()` waits for an `unlock` gating: the bank is locked, or its lease is within the device's `softlockMillis` of its end. Read off a live bank's snapshot, and the wait it opens to ask is dismissed. */
+export function isSoftlocked(bank: Bank): boolean {
+  // Its rejection, `dismissed` below, is answered as an Outcome, and dropped.
+  void Outcome.outcomeOf(() => bank.ensureUnlocked())
+  const { isUnlockWanted } = bank.getSnapshot()
+  bank.dismissUnlock()
+  return isUnlockWanted
 }
 // --
 

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { noop } from 'es-toolkit'
 import { Crypto } from 'safebyok-big/internals'
-import { BaseBox } from '../../src/models/base-box'
 import { Gate } from '../../src/models/gate'
 import { Lease } from '../../src/models/lease'
 import { NOVEL, PasskeyProving, PassphraseProving } from '../../src/models/proving'
@@ -334,9 +333,9 @@ describe("gate.subscribe(listener)", () => {
     const { bank, device } = await TH.buildBornBank()
     const { gate } = bank
     const counter = TH.countCalls(gate.subscribe)
-    gate.lock()
-    const ensuring = TH.expectRefusal(gate.ensureUnlocked(), 'dismissed')
-    gate.dismissUnlock()
+    bank.lock()
+    const ensuring = TH.expectRefusal(bank.ensureUnlocked(), 'dismissed')
+    bank.dismissUnlock()
     await ensuring
     await gate.unlock({ passphraseCleartext: TH.TestPassphrase })
     expect(counter.calls).to.eq(0)
@@ -368,32 +367,11 @@ describe("gate.subscribe(listener)", () => {
   })
 })
 
-describe("gate.seal(sealer, donor, publicProps, secretProps) and gate.unseal(sealer, record)", () => {
-  it("seal and unseal under the gate's lease while it is unlocked", async () => {
-    const { bank } = await TH.buildBornBank()
-    const box = await bank.gate.seal(BaseBox, TH.boxShellOf(), { sidecar: TH.Sidecar }, { whisper: TH.Whisper })
-    expect(await bank.gate.unseal(BaseBox, box)).to.deep.include({ whisper: TH.Whisper })
-    expect(await bank.device.vault!.unsealBox(box)).to.deep.include({ whisper: TH.Whisper })
-  })
-
-  it("refuse 'bank_locked' while the gate is locked, and its end cause once its device is disabled", async () => {
-    const { bank } = await TH.buildBornBank()
-    const box = await bank.gate.seal(BaseBox, TH.boxShellOf(), { sidecar: TH.Sidecar }, { whisper: TH.Whisper })
-    bank.gate.lock()
-    await TH.expectRefusal(bank.gate.seal(BaseBox, TH.boxShellOf(), { sidecar: TH.Sidecar }, { whisper: TH.Whisper }), 'bank_locked')
-    await TH.expectRefusal(bank.gate.unseal(BaseBox, box), 'bank_locked')
-    bank.device.disable()
-    expect(await TH.expectRefusal(bank.gate.unseal(BaseBox, box), 'disabled')).to.equal(bank.gate.endCause)
-  })
-})
-
 describe("a gate whose device is disabled", () => {
-  it("is locked and disabled for good, with its device's end cause, as its bank is", async () => {
+  it("refuses with its device's end cause, as its bank does", async () => {
     const { bank, device } = await TH.buildBornBank()
     device.disable()
-    expect([bank.gate.isEnabled, bank.gate.isLocked]).to.deep.equal([false, true])
-    expect(bank.gate.endCause).to.equal(device.endCause).and.equal(bank.endCause)
-    expect(TH.expectSyncRefusal(() => bank.gate.demandEnabled(), 'disabled')).to.equal(bank.gate.endCause)
+    expect(TH.expectSyncRefusal(() => bank.gate.demandEnabled(), 'disabled')).to.equal(device.endCause)
   })
 })
 
@@ -404,19 +382,19 @@ describe("the lease a proof grants a gate", () => {
     const make = vi.spyOn(Lease, 'make')
     await bank.gate.unlock({ passphraseCleartext: TH.TestPassphrase })
     expect(make.mock.calls[0]![0]).to.include({ born_at: TH.T0, proved_at: TH.T0 + 5 })
-    expect(bank.gate.leaseEndsAt).to.equal(TH.T0 + 5 + bank.device.leaseMillis)
+    expect(bank.getSnapshot().leaseEndsAt).to.equal(TH.T0 + 5 + bank.device.leaseMillis)
   })
 
-  it("shows its loggable through the gate's leaseLoggable, and null once the gate locks", async () => {
+  it("shows its loggable through the bank's inspectable, and none once the bank locks", async () => {
     const { bank } = await TH.buildBornBank()
-    expect(bank.gate.leaseLoggable).to.include({ born_at: TH.T0, proved_at: TH.T0, labelpath: `lease/${TH.WorldScope.banklabel}`, gate_labelpath: TH.WorldScope.banklabel, wayinkind: 'passphrase', isEvicted: false })
-    bank.gate.lock()
-    expect(bank.gate.leaseLoggable).to.be.null
+    expect(bank.inspectable()).to.include({ active: true, born_at: TH.T0, proved_at: TH.T0, labelpath: `lease/${TH.WorldScope.banklabel}`, gate_labelpath: TH.WorldScope.banklabel, wayinkind: 'passphrase', isEvicted: false })
+    bank.lock()
+    expect(bank.inspectable()).to.deep.equal({ active: false })
   })
 
   it("is born when it is proved, where the gate has no lease", async () => {
     const { bank } = await TH.buildBornBank()
-    bank.gate.lock()
+    bank.lock()
     vi.setSystemTime(TH.T0 + 5)
     const make = vi.spyOn(Lease, 'make')
     await bank.gate.unlock({ passphraseCleartext: TH.TestPassphrase })
@@ -431,6 +409,6 @@ describe("the lease a proof grants a gate", () => {
     // The gate's news softlocks the lease first; the renewal follows that softlock.
     expect(make.mock.calls.map(([record]) => record.revseq)).to.deep.equal([1, 2])
     expect(make.mock.lastCall![0]).to.include({ born_at: TH.T0, proved_at: TH.T0 + 5, gate_revtok: bank.gate.revtok })
-    expect(bank.gate.isSoftlocked).to.be.false
+    expect(TH.isSoftlocked(bank)).to.be.false
   })
 })

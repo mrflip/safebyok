@@ -45,7 +45,7 @@ describe("Bank.birth(device, cleartexts)", () => {
     expect(bank.device).to.equal(device)
     expect(bank.gate.main.wayinkind).to.eq('passphrase')
     expect(bank.gate.passkey0).to.be.null
-    expect(bank.gate).to.include({ revseq: 0, labelpath: TH.ThingBank.banklabel, banktok: bank.banktok })
+    expect(bank.gate).to.include({ revseq: 0, labelpath: TH.ThingBank.banklabel, banktok: bank.gate.banktok })
     expect(device.bank).to.equal(bank)
   })
 
@@ -55,7 +55,7 @@ describe("Bank.birth(device, cleartexts)", () => {
     const bank = await birth(device, { passphraseCleartext: TH.TestPassphrase })
     expect(births.tryBirthBank).toHaveBeenCalledOnce()
     const [ask] = births.tryBirthBank.mock.calls[0]!
-    expect(ask).to.deep.include({ op: 'birth', gate: bank.gate.pickle(), banktok: bank.banktok })
+    expect(ask).to.deep.include({ op: 'birth', gate: bank.gate.pickle(), banktok: bank.gate.banktok })
     expect(ask).to.not.have.property('bank')
     expect(ask.root).to.include({ labelpath: 'box', revseq: 0, am: 'a' })
   })
@@ -74,7 +74,7 @@ describe("Bank.birth(device, cleartexts)", () => {
     const one = await birth(TH.makeDevice(), { passphraseCleartext: TH.TestPassphrase })
     const two = await birth(TH.makeDevice(), { passphraseCleartext: TH.TestPassphrase })
     expect([one.gate.lifeseq, two.gate.lifeseq]).to.deep.equal([TH.Life0, TH.Life0])
-    expect(one.banktok).to.not.eq(two.banktok)
+    expect(one.gate.banktok).to.not.eq(two.gate.banktok)
     expect(one.gate.revtok).to.not.eq(two.gate.revtok)
   })
 
@@ -87,9 +87,9 @@ describe("Bank.birth(device, cleartexts)", () => {
     await TH.expectGood(device.vaultDB.tryWriteThing(TH.delAskFor(root, rootGone)))
     const births = TH.spyBirths(device)
     const bank = await birth(device, { passphraseCleartext: TH.TestPassphrase })
-    expect(bank.gate).to.include({ revseq: gateGone.revseq + 1, lifeseq: Lifeseq.ofLifenum(2), banktok: bank.banktok })
-    expect(bank.banktok).to.not.eq(gateGone.banktok)
-    expect(births.tryBirthBank.mock.calls[0]![0]).to.deep.include({ banktok: bank.banktok })
+    expect(bank.gate).to.include({ revseq: gateGone.revseq + 1, lifeseq: Lifeseq.ofLifenum(2), banktok: bank.gate.banktok })
+    expect(bank.gate.banktok).to.not.eq(gateGone.banktok)
+    expect(births.tryBirthBank.mock.calls[0]![0]).to.deep.include({ banktok: bank.gate.banktok })
   })
 
   it("refuses where the device has a live gate, asking the vaultDB nothing and leaving the prior bank unchanged", async () => {
@@ -244,7 +244,7 @@ describe("Bank.birth(device, cleartexts)", () => {
     expect(make).toHaveBeenCalledOnce()
     expect(make.mock.results[0]!.value).to.equal(bank.gate)
     expect(bank.gate).to.equal(device.bank.gate)
-    expect(bank.gate.isUnlocked).to.be.true
+    expect(bank.isUnlocked).to.be.true
   })
 
 })
