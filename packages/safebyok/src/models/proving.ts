@@ -1,9 +1,8 @@
 import { isEqual } from 'es-toolkit'
 import type { Deriver } from 'safebyok-big/internals'
 import { CX, Clock, Consts as ConstsX, Crypto, Errors, GX, Phrases as BigPhrases, Validator } from 'safebyok-big/internals'
-import type { Device } from './device'
 import { Lease } from './lease'
-import { type GuardedKeyDeriver, type LeaseBank, type ProvingDevice, type ProvingOpts, type ProvingParts, GateishChecks } from '../shapes/shapes-gateish'
+import { type GuardedKeyDeriver, type LeaseBank, type LeaseDevice, type ProvingDevice, type ProvingOpts, type ProvingParts, GateishChecks } from '../shapes/shapes-gateish'
 import type { BankScope, GateLife, GateStamp, LeaseRecord, ProvableGate } from '../shapes/shapes-stamps'
 import * as Stamps from '../shapes/shapes-stamps'
 import type { Modelkind, Sparse } from '../shapes/shapes-thing'
@@ -95,7 +94,7 @@ export abstract class Proving<HeaderT extends WayinHeader = WayinHeader> {
    * After a live lease it is that lease's life at the next revision, keeping its `born_at`; after a tombstone or the shell, it is born in the next life.
    * It is stamped with the life of `cited`'s gate, and ends `device.leaseMillis` after it is proved. The bankKey this proving unwraps is wrapped under a fresh, non-extractable leaseKey.
    */
-  async buildLease(device: Pick<Device, 'leaseMillis'>, bank: LeaseBank, cited: GateStamp, followed: Sparse<LeaseRecord>): Promise<Lease> {
+  async buildLease(device: LeaseDevice, bank: LeaseBank, cited: GateStamp, followed: Sparse<LeaseRecord>): Promise<Lease> {
     const { device: { leaseMillis }, cited: gateRevision } = Checks.provingLeaseArgs.parse({ device, bank, cited })
     Validator.checkedConsistent(gateRevision, this.gateLife, { kind: 'unexpected_error', message: BigPhrases.LeaseOfOtherGate })
     const proved_at = Clock.nowMillis()

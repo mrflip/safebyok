@@ -37,7 +37,7 @@ export {
 } from './shapes/shapes-bankish'
 export {
   type AddPasskeyCleartexts, type AddPasskeyDna, type BirthCleartexts, type BirthDna, type BirthGatingFriend, type DnaCheck, type GateDna, type GateFound, type GateGatingFriend, type GatingCleartexts, type GuardedKeyDeriver,
-  type GuardedStrengthChecker, type HandedCleartexts, type LeaseBank, type LeaseOpts, type LeaseShellScope, type ProvedCleartexts, type ProvingDevice,
+  type GuardedStrengthChecker, type HandedCleartexts, type LeaseBank, type LeaseDevice, type LeaseOpts, type LeaseShellScope, type ProvedCleartexts, type ProvingDevice,
   type ProvingOpts, type ProvingParts, type ReplacePassphraseCleartexts, type ReplacePassphraseDna, type RevokePasskeyCleartexts, type RevokePasskeyDna, type SecretFieldname, type StrengthChecker, type UnlockCleartexts, type UnlockDna, type BankGateFriend, CleartextChecks,
   FormSecretFieldnames, GateishChecks, GatingChecks,
 } from './shapes/shapes-gateish'

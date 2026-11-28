@@ -158,7 +158,7 @@ export type GateDna = GateLife & { wayins: { main: Wayin, passkey0: Wayin | null
 export type GateFound = Tombstone<GateRecord> | ShellOf<GateRecord>
 // --
 
-// == [What a proving is handed]: RawChecks, leaseBank, isWayinKey, ProvingDevice, GuardedKeyDeriver, ProvingParts, ProvingOpts
+// == [What a proving is handed]: RawChecks, leaseBank, isWayinKey, ProvingDevice, LeaseDevice, GuardedKeyDeriver, ProvingParts, ProvingOpts
 
 /** The checks of what a lease and a proving are handed. */
 const RawChecks = Validator.Checkers('bad_record', ({ obj, fn, bool, uint, custom }) => ({
@@ -177,6 +177,9 @@ function isWayinKey(val: unknown): val is CryptoKey {
 
 /** The parts of its device a proving is given: the guarded key deriver and strength checker, and `ensureDevicetok`. */
 export type ProvingDevice = Z.infer<typeof GateishChecks.provingDevice>
+
+/** The part of its device a proving building a lease is given: how long a lease lasts, in milliseconds. */
+export type LeaseDevice = Z.infer<typeof GateishChecks.leaseDevice>
 
 /** The host's key deriver, wrapped by {@link guardKeyDeriver}. */
 export type GuardedKeyDeriver = ProvingDevice['keyDeriver']
