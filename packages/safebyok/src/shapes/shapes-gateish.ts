@@ -11,8 +11,8 @@ import type { Gating } from '../models/gating'
 import type { Lease } from '../models/lease'
 import type { Proving, guardKeyDeriver } from '../models/proving'
 import type { Wayin } from '../models/wayin'
-import type { BankScope, GateLife, GateStamp, LeaseRecord } from './shapes-stamps'
-import type { GateRecord, Sparse, Tombstone } from './shapes-thing'
+import type { BankScope, GateLife, GateStamp } from './shapes-stamps'
+import type { GateRecord, Tombstone } from './shapes-thing'
 import type { ShellOf } from './shapes-sealers'
 import type { PutAskDraft } from './shapes-asks'
 import type { WayinHeader } from './shapes-wayin'
@@ -128,20 +128,24 @@ export interface BirthGatingFriend {
 /** The scope of a gate's lease shell: the gate's bank scope and labelpath. */
 export type LeaseShellScope = Pick<GateLife, 'userid' | 'banklabel' | 'labelpath'>
 
-/** A gate's private verbs, for its form verbs' gatings to call. Internal. */
+/** A gate's private verbs, and what its bank gives a proving, for its form verbs' gatings to call. Internal. */
 export interface GateGatingFriend {
+  /** What a proving is given of the device the gate's bank is on. */
+  provingDevice:   ProvingDevice
+  /** Throw unless the gate's bank is enabled. */
+  demandEnabled:   () => void
   /** Unlock the gate under a lease `proved` builds, citing the revision it models. */
   unlockByProving: (proved: Proving) => Promise<Gate>
   /** Put the gate's next revision, and model the revision put. */
   putGate:         (ask: Omit<PutAskDraft<GateRecord>, 'track' | 'banktok'>) => Promise<Gate>
 }
 
-/** A bank's lease verbs, for each gate it makes to call. Internal. */
-export interface BankGateFriend {
-  /** The Thing fields a lease granted under the gate at `gateScope` follows: the lease record the deviceDB has, the bank's lease, or the gate's lease shell. */
-  leaseFollowed: (gateScope: LeaseShellScope) => Promise<Sparse<LeaseRecord>>
-  /** Attach `lease` in place of the bank's lease, resuming every call waiting for an `unlock` gating, and stow it in the deviceDB. Refuses on a disabled bank. */
-  attachLease:   (lease: Lease) => void
+/** A bank's lease verbs, and what a proving is given of its device, for each gate it makes to hand its gatings. Internal. */
+export interface BankGateFriend extends BirthGatingFriend {
+  /** What a proving is given of the bank's device. */
+  provingDevice: ProvingDevice
+  /** Throw unless the bank is enabled. */
+  demandEnabled: () => void
 }
 // --
 
@@ -158,7 +162,8 @@ export type GateFound = Tombstone<GateRecord> | ShellOf<GateRecord>
 
 /** The checks of what a lease and a proving are handed. */
 const RawChecks = Validator.Checkers('bad_record', ({ obj, fn, bool, uint, custom }) => ({
-  leaseBank:           obj({ device: obj({ leaseMillis: uint }), lock: fn<() => unknown>(), isEnabled: bool, demandEnabled: fn<() => unknown>() }),
+  leaseBank:           obj({ lock: fn<() => unknown>(), isEnabled: bool, demandEnabled: fn<() => unknown>() }),
+  leaseDevice:         obj({ leaseMillis: uint }),
   provingDevice:       GX.provingDevice.omit({ device_tok: true }).extend({ strengthChecker: custom<GuardedStrengthChecker>(Consts.isGuarded, BigPhrases.GuardedExpected), ensureDevicetok: fn<(userid: Userid) => Promise<Devicetok>>() }),
   provingOpts:         obj({ wayinKey: custom<CryptoKey>(isWayinKey, Phrases.WayinKeyExpected) }).strict(),
 }))
@@ -193,10 +198,8 @@ export interface ProvingOpts {
 
 // == [What a lease is handed]: LeaseBank, SecretFieldname, LeaseOpts
 
-/** The members a lease, and the proving that builds it, need of the bank it is attached to: its device's `leaseMillis`, whether it is enabled, and its `lock` (called when the bankKey will not unwrap) and `demandEnabled`. A {@link Bank} is one. */
+/** The members a lease, and the proving that builds it, need of the bank it is attached to: whether it is enabled, and its `lock` (called when the bankKey will not unwrap) and `demandEnabled`. A {@link Bank} is one. */
 export interface LeaseBank {
-  /** The bank's device: how long a lease granted in the bank lasts, in milliseconds. */
-  readonly device: { readonly leaseMillis: number }
   /** True until the bank's device ends. */
   readonly isEnabled: boolean
   /** Lock the bank, dropping its lease. */
@@ -258,6 +261,6 @@ const StrengthChecks = Validator.Checkers('bad_record', ({ custom }) => ({
   strengthChecker: custom<StrengthChecker>(GX.isStrengthChecker, BigPhrases.StrengthCheckerShape),
 }))
 
-/** The checks of a {@link ProvingDevice}, a proving's {@link ProvingOpts}, a {@link LeaseBank} and a host's {@link StrengthChecker}. */
+/** The checks of a {@link ProvingDevice}, a proving's {@link ProvingOpts}, a {@link LeaseBank}, the `leaseMillis` of the device a proving builds a lease on, and a host's {@link StrengthChecker}. */
 export const GateishChecks = Object.freeze({ ...RawChecks, ...StrengthChecks })
 // --

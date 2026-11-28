@@ -1,6 +1,7 @@
 import { isEqual } from 'es-toolkit'
 import type { Deriver } from 'safebyok-big/internals'
 import { CX, Clock, Consts as ConstsX, Crypto, Errors, GX, Phrases as BigPhrases, Validator } from 'safebyok-big/internals'
+import type { Device } from './device'
 import { Lease } from './lease'
 import { type GuardedKeyDeriver, type LeaseBank, type ProvingDevice, type ProvingOpts, type ProvingParts, GateishChecks } from '../shapes/shapes-gateish'
 import type { BankScope, GateLife, GateStamp, LeaseRecord, ProvableGate } from '../shapes/shapes-stamps'
@@ -92,10 +93,10 @@ export abstract class Proving<HeaderT extends WayinHeader = WayinHeader> {
   // The wrap binds the lease's stamp alone, never its own life or revision, so a later revision of the record keeps it.
   /** Build a lease attached to `bank`, citing its gate's revision `cited`, that follows `followed`: the lease stored for the gate, or the bank's attached lease, or its shell where there is none.
    * After a live lease it is that lease's life at the next revision, keeping its `born_at`; after a tombstone or the shell, it is born in the next life.
-   * It is stamped with the life of `cited`'s gate, and ends `bank.device.leaseMillis` after it is proved. The bankKey this proving unwraps is wrapped under a fresh, non-extractable leaseKey.
+   * It is stamped with the life of `cited`'s gate, and ends `device.leaseMillis` after it is proved. The bankKey this proving unwraps is wrapped under a fresh, non-extractable leaseKey.
    */
-  async buildLease(bank: LeaseBank, cited: GateStamp, followed: Sparse<LeaseRecord>): Promise<Lease> {
-    const { bank: { device }, cited: gateRevision } = Checks.provingLeaseArgs.parse({ bank, cited })
+  async buildLease(device: Pick<Device, 'leaseMillis'>, bank: LeaseBank, cited: GateStamp, followed: Sparse<LeaseRecord>): Promise<Lease> {
+    const { device: { leaseMillis }, cited: gateRevision } = Checks.provingLeaseArgs.parse({ device, bank, cited })
     Validator.checkedConsistent(gateRevision, this.gateLife, { kind: 'unexpected_error', message: BigPhrases.LeaseOfOtherGate })
     const proved_at = Clock.nowMillis()
     const revision  = Lease.nextRevisionOf(followed, proved_at)
@@ -118,7 +119,7 @@ export abstract class Proving<HeaderT extends WayinHeader = WayinHeader> {
     const bankKey = await this.#unwrapBankKey()
     const leaseKey = await Crypto.makeLeaseKey()
     const bank_key_lease_wrapped = await Crypto.wrapKeyUnder(leaseKey, bankKey, Crypto.cipherCtx(granted, 'bank_key_lease_wrapped'))
-    const ends_at = Math.min(proved_at + device.leaseMillis, ConstsX.FarFuture)
+    const ends_at = Math.min(proved_at + leaseMillis, ConstsX.FarFuture)
     return Lease.make({ ...revision, ...granted, lease_key: leaseKey, bank_key_lease_wrapped, ends_at, gate_revseq: gateRevision.revseq }, { bank, gate: gateRevision })
   }
 
@@ -343,7 +344,7 @@ const Checks = Validator.Checkers('bad_record', ({ obj, custom }) => {
   return {
     passphraseMakeArgs:   obj({ parts: provingParts.extend({ header: WayinChecks.passphraseWayinHeader.strict() }).strict().refine(isStoredOfHeader, Phrases.WayinOfOtherHeader), opts: GateishChecks.provingOpts }),
     passkeyMakeArgs:      obj({ parts: provingParts.extend({ header: WayinChecks.passkeyWayinHeader.strict() }).strict().refine(isStoredOfHeader, Phrases.WayinOfOtherHeader), opts: GateishChecks.provingOpts }),
-    provingLeaseArgs:     obj({ bank: GateishChecks.leaseBank, cited: GateChecks.stamp }),
+    provingLeaseArgs:     obj({ device: GateishChecks.leaseDevice, bank: GateishChecks.leaseBank, cited: GateChecks.stamp }),
     passphraseNovelArgs:  GX.passphraseNovelArgs.omit({ bank: true }).extend({ gate: GateChecks.life, device: GateishChecks.provingDevice }),
     passkeyNovelArgs:     GX.passkeyNovelArgs.omit({ bank: true }).extend({ gate: GateChecks.life, device: GateishChecks.provingDevice }),
     passphraseStoredArgs: GX.passphraseStoredArgs.extend({ gate: GateChecks.provable, device: GateishChecks.provingDevice }),

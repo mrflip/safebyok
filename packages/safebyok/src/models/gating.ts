@@ -7,15 +7,15 @@ import { BaseBox } from './base-box'
 import type { Device } from './device'
 import { Gate } from './gate'
 import type { Wayin } from './wayin'
-import { NOVEL, PasskeyProving, PassphraseProving, type Proving } from './proving'
+import { NOVEL, PasskeyProving, PassphraseProving, Proving } from './proving'
 import {
   type AddPasskeyCleartexts, type AddPasskeyDna, type BirthCleartexts, type BirthDna, type BirthGatingFriend, type DnaCheck, type GateDna, type GateGatingFriend, type GatingCleartexts, type HandedCleartexts,
-  type ProvedCleartexts, type ReplacePassphraseCleartexts, type ReplacePassphraseDna, type RevokePasskeyCleartexts, type RevokePasskeyDna, type UnlockCleartexts, type UnlockDna,
+  type ProvedCleartexts, type ProvingDevice, type ReplacePassphraseCleartexts, type ReplacePassphraseDna, type RevokePasskeyCleartexts, type RevokePasskeyDna, type UnlockCleartexts, type UnlockDna,
   CleartextChecks, FormSecretFieldnames, GatingChecks,
 } from '../shapes/shapes-gateish'
 import type { PutAskDraft } from '../shapes/shapes-asks'
 import type { LiveOf } from '../shapes/shapes-sealers'
-import type { ProvableGate } from '../shapes/shapes-stamps'
+import type { BankScope, ProvableGate } from '../shapes/shapes-stamps'
 import { type GateRecord, ThingChecks } from '../shapes/shapes-thing'
 import { GateChecks } from '../shapes/shapes-thingkinds'
 import * as Throwers from '../refusals/throwers'
@@ -96,7 +96,7 @@ export class BirthGating extends Gating<Bank> {
 
 /** A {@link Gate.unlock} to attempt: make one with {@link Gate.unlockGating}. */
 export class UnlockGating extends Gating<Gate> {
-  constructor(gate: Gate, params: FormData | UnlockDna | UnlockCleartexts, friend: Pick<GateGatingFriend, 'unlockByProving'>) {
+  constructor(gate: Gate, params: FormData | UnlockDna | UnlockCleartexts, friend: Omit<GateGatingFriend, 'putGate'>) {
     super(params, GatingChecks.unlockGating, (given) => unlockGate(gate, given, friend))
   }
 }
@@ -178,10 +178,10 @@ async function birthBank(device: Device, cleartexts: unknown, friend: BirthGatin
 }
 
 /** Unlock `gate` by its passphrase or its passkey. */
-async function unlockGate(gate: Gate, cleartexts: unknown, friend: Pick<GateGatingFriend, 'unlockByProving'>): Promise<Gate> {
-  gate.demandEnabled()
+async function unlockGate(gate: Gate, cleartexts: unknown, friend: Omit<GateGatingFriend, 'putGate'>): Promise<Gate> {
+  friend.demandEnabled()
   const proof  = CleartextChecks.unlock.parse(cleartexts)
-  const proved = await provingOf(gate.device, priorOf(gate).record, proof)
+  const proved = await provingOf(friend.provingDevice, priorOf(gate).record, proof)
   return await friend.unlockByProving(proved)
 }
 
@@ -190,13 +190,13 @@ async function unlockGate(gate: Gate, cleartexts: unknown, friend: Pick<GateGati
 
 /** Replace the passphrase of `gate`, proved by the current passphrase or the passkey. */
 async function replacePassphrase(gate: Gate, cleartexts: unknown, friend: GateGatingFriend): Promise<Gate> {
-  gate.demandEnabled()
+  friend.demandEnabled()
   const { proof, nextPassphraseCleartext } = CleartextChecks.replacePassphrase.parse(cleartexts)
   if (proof.passphraseCleartext === nextPassphraseCleartext) { throw Throwers.samePassphrase() }
   const prior = priorOf(gate)
-  await checkStrength(gate.device, nextPassphraseCleartext)
-  const proved      = await provingOf(gate.device, prior.record, proof)
-  const nextProving = await PassphraseProving.buildNovel(gate.device, prior.record, nextPassphraseCleartext)
+  await checkStrength(friend.provingDevice, prior.record, nextPassphraseCleartext)
+  const proved      = await provingOf(friend.provingDevice, prior.record, proof)
+  const nextProving = await PassphraseProving.buildNovel(friend.provingDevice, prior.record, nextPassphraseCleartext)
 
   const main = await nextProving.buildWayin(proved)
   await friend.putGate(nextGateAsk(prior, { main, passkey0: prior.passkey0 }, 'replace_passphrase'))
@@ -207,12 +207,12 @@ async function replacePassphrase(gate: Gate, cleartexts: unknown, friend: GateGa
  * Refuses while the gate already has a passkey.
  */
 async function addPasskey(gate: Gate, cleartexts: unknown, friend: GateGatingFriend): Promise<Gate> {
-  gate.demandEnabled()
+  friend.demandEnabled()
   const { passphraseCleartext, nextPasskeyCleartext } = CleartextChecks.addPasskey.parse(cleartexts)
   gate.demandPasskeyAddable()
   const prior = priorOf(gate)
-  const proved         = await PassphraseProving.buildStored(gate.device, prior.record, passphraseCleartext)
-  const passkeyProving = await PasskeyProving.buildNovel(gate.device, prior.record, nextPasskeyCleartext)
+  const proved         = await PassphraseProving.buildStored(friend.provingDevice, prior.record, passphraseCleartext)
+  const passkeyProving = await PasskeyProving.buildNovel(friend.provingDevice, prior.record, nextPasskeyCleartext)
 
   const passkey0 = await passkeyProving.buildWayin(proved)
   await friend.putGate(nextGateAsk(prior, { main: prior.main, passkey0 }, 'add_passkey'))
@@ -223,10 +223,10 @@ async function addPasskey(gate: Gate, cleartexts: unknown, friend: GateGatingFri
  * With no passkey, the proof unlocks the gate and nothing is written.
  */
 async function revokePasskey(gate: Gate, cleartexts: unknown, friend: GateGatingFriend): Promise<Gate> {
-  gate.demandEnabled()
+  friend.demandEnabled()
   const proof  = CleartextChecks.revokePasskey.parse(cleartexts)
   const prior  = priorOf(gate)
-  const proved = await provingOf(gate.device, prior.record, proof)
+  const proved = await provingOf(friend.provingDevice, prior.record, proof)
 
   if (prior.passkey0 !== null) { await friend.putGate(nextGateAsk(prior, { main: prior.main, passkey0: null }, 'revoke_passkey')) }
   return await friend.unlockByProving(proved)
@@ -248,14 +248,14 @@ function priorOf(gate: Gate): Prior {
   return { record: GateChecks.live.parse(gate), main, passkey0 }
 }
 
-/** Refuse `weak_passphrase` unless `device`'s strength checker judges `passphraseCleartext` strong. */
-async function checkStrength(device: Device, passphraseCleartext: string): Promise<void> {
-  const verdict = await device.judgeStrength(passphraseCleartext)
+/** Refuse `weak_passphrase` unless `device`'s strength checker judges `passphraseCleartext` strong for the bank of `scope`. */
+async function checkStrength(device: ProvingDevice, scope: BankScope, passphraseCleartext: string): Promise<void> {
+  const verdict = await Proving.judgeStrength(device, scope, passphraseCleartext)
   if (! verdict.strong) { throw Throwers.weakPassphrase(verdict.reason) }
 }
 
 /** The proving of `proof`, built against `gate`'s passphrase wayin or its passkey wayin, whichever `proof` is for. */
-function provingOf(device: Device, gate: ProvableGate, proof: ProvedCleartexts): Promise<Proving> {
+function provingOf(device: ProvingDevice, gate: ProvableGate, proof: ProvedCleartexts): Promise<Proving> {
   if (proof.passphraseCleartext === undefined) { return PasskeyProving.buildStored(gate, proof.passkeyCleartext) }
   return PassphraseProving.buildStored(device, gate, proof.passphraseCleartext)
 }

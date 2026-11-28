@@ -19,10 +19,12 @@ TH.useFakeClock()
 const ThingFields = ['userid', 'banklabel', 'labelpath', 'modelkind', 'label', 'fmt', 'banktok', 'lifepath', 'lifeseq', 'revtok', 'revseq', 'born_at', 'written_at', 'am']
 const GateFields = [...ThingFields, 'wayins', 'auth', 'sigs', 'meta']
 
-/** The lease verbs of a bank, for a gate made alone, on which no test here builds a lease. */
+/** The lease verbs of a bank, for a gate made alone, on which no test here builds a lease, and a proving device. */
 const AloneFriend: BankGateFriend = {
-  leaseFollowed: () => { throw new Error("No lease is built on a gate made alone.") },
-  attachLease:   noop,
+  leaseByProving: () => { throw new Error("No lease is built on a gate made alone.") },
+  attachLease:    noop,
+  provingDevice:  TH.provingDeviceOf(),
+  demandEnabled:  noop,
 }
 
 /** The gate of `record`, made alone on `device`, by default a new device of {@link TH.WorldScope}. */

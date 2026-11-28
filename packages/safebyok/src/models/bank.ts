@@ -236,7 +236,7 @@ export class Bank {
   /** This bank's lease verbs, for a birth's gating to call. */
   #birthFriend(): BirthGatingFriend {
     return {
-      leaseByProving: async (proving: Proving, cited: GateStamp) => await proving.buildLease(this, cited, await this.#leaseFollowed(cited)),
+      leaseByProving: async (proving: Proving, cited: GateStamp) => await proving.buildLease(this.#device, this, cited, await this.#leaseFollowed(cited)),
       attachLease:    (lease: Lease) => { this.#attachAndStow(lease) },
     }
   }
@@ -285,11 +285,12 @@ export class Bank {
 
   // == [The gate's friend]: gateFriend, leaseFollowed, attachAndStow, attachLease, dropLease
 
-  /** This bank's lease verbs, for a gate it makes to call. */
+  /** This bank's lease verbs, and what a proving is given of its device, for a gate it makes to hand its gatings. */
   #gateFriend(): BankGateFriend {
     return {
-      leaseFollowed: async (gateScope: LeaseShellScope) => await this.#leaseFollowed(gateScope),
-      attachLease:   (lease: Lease) => { this.#attachAndStow(lease) },
+      ...this.#birthFriend(),
+      provingDevice: this.#device,
+      demandEnabled: () => { this.demandEnabled() },
     }
   }
 

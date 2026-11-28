@@ -269,29 +269,32 @@ const VoidRootRevision = {
 } as const
 // --
 
-// == [Leases]: FakeLeaseBank, FakeLeaseMillis, fakeLeaseBankOf, leaseShellOf, _cheat_grantedLease
+// == [Leases]: FakeLeaseBank, FakeLeaseMillis, FakeLeaseDevice, fakeLeaseBankOf, leaseShellOf, _cheat_grantedLease
 
-/** A fake of the bank a lease is attached to: its device's lease length, a spy for `lock`, and an enabled check that always passes. */
+/** A fake of the bank a lease is attached to: a spy for `lock`, and an enabled check that always passes. */
 export type FakeLeaseBank = LeaseBank & { lock: Mock<() => void> }
 
-/** How long a lease granted to a {@link FakeLeaseBank} lasts: an hour. */
+/** How long a lease granted on {@link FakeLeaseDevice} lasts: an hour. */
 export const FakeLeaseMillis = 3_600_000
+
+/** A fake of the device a proving builds a lease on: its lease length, {@link FakeLeaseMillis}. */
+export const FakeLeaseDevice = Object.freeze({ leaseMillis: FakeLeaseMillis })
 
 /** A new {@link FakeLeaseBank}. */
 export function fakeLeaseBankOf(): FakeLeaseBank {
-  const bank = { device: { leaseMillis: FakeLeaseMillis }, lock: vi.fn<() => void>(), isEnabled: true, demandEnabled: () => bank }
+  const bank = { lock: vi.fn<() => void>(), isEnabled: true, demandEnabled: () => bank }
   return bank
 }
 
 /** The shell of the lease of `cited`'s gate, {@link WorldGate}'s unless given: what a first lease follows. */
 export function leaseShellOf(cited: GateStamp = WorldGate): ShellOf<LeaseRecord> { return Lease.shellOf(cited) }
 
-/** A test cheat: a lease `proving` builds, attached to `bank`, citing `cited` and following `followed` (the shell unless given), beside the record it was made of, read as `Lease.make` is handed it. No model hands out a lease's record. */
+/** A test cheat: a lease `proving` builds on {@link FakeLeaseDevice}, attached to `bank`, citing `cited` and following `followed` (the shell unless given), beside the record it was made of, read as `Lease.make` is handed it. No model hands out a lease's record. */
 export async function _cheat_grantedLease(
   proving: Proving, bank: LeaseBank, cited: GateStamp = WorldGate, followed: Sparse<LeaseRecord> = leaseShellOf(cited),
 ): Promise<{ lease: Lease, record: LiveOf<LeaseRecord> }> {
   const make = vi.spyOn(Lease, 'make')
-  const lease = await proving.buildLease(bank, cited, followed)
+  const lease = await proving.buildLease(FakeLeaseDevice, bank, cited, followed)
   const [record] = make.mock.calls.at(-1)!
   make.mockRestore()
   return { lease, record: record as LiveOf<LeaseRecord> }

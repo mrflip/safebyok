@@ -1,13 +1,12 @@
 import { Clock, type Errors, Validator } from 'safebyok-big/internals'
 import { type Adoptable, Thing } from './thing'
-import type { Device } from './device'
 import { AddPasskeyGating, ReplacePassphraseGating, RevokePasskeyGating, UnlockGating } from './gating'
 import type { Proving } from './proving'
 import { Wayin } from './wayin'
 import type { Bank } from './bank'
-import type {
-  AddPasskeyCleartexts, AddPasskeyDna, GateDna, GateGatingFriend, ReplacePassphraseCleartexts, ReplacePassphraseDna, RevokePasskeyCleartexts,
-  RevokePasskeyDna, UnlockCleartexts, UnlockDna, BankGateFriend,
+import {
+  type AddPasskeyCleartexts, type AddPasskeyDna, type GateDna, type GateGatingFriend, type ReplacePassphraseCleartexts, type ReplacePassphraseDna, type RevokePasskeyCleartexts,
+  type RevokePasskeyDna, type UnlockCleartexts, type UnlockDna, type BankGateFriend, GateishChecks,
 } from '../shapes/shapes-gateish'
 import type * as Sealers from '../shapes/shapes-sealers'
 import type { LiveOf } from '../shapes/shapes-sealers'
@@ -31,7 +30,7 @@ export class Gate extends Thing<GateRecord, ThingScope, GateStamp, Adoptable<Gat
 
   /** The bank that the leases this gate builds are attached to. */
   readonly #bank:   Bank
-  /** The bank's lease verbs. */
+  /** The bank's lease verbs, and what it gives a proving. */
   readonly #friend: BankGateFriend
   // --
 
@@ -48,10 +47,7 @@ export class Gate extends Thing<GateRecord, ThingScope, GateStamp, Adoptable<Gat
   get meta(): GateRecord['meta'] | undefined { return wholeOf(this.pickle())?.meta }
   // --
 
-  // == [Getters]: device, main, passkey0, scope, stamp, leaseEndsAt, leaseLoggable
-
-  /** The device this gate's bank is on. */
-  get device(): Device { return this.#bank.device }
+  // == [Getters]: main, passkey0, scope, stamp, leaseEndsAt, leaseLoggable
 
   /** The passphrase wayin, a new Wayin on each read. */
   get main(): Wayin { return Wayin.make(this.demandLive().wayins.main) }
@@ -78,7 +74,7 @@ export class Gate extends Thing<GateRecord, ThingScope, GateStamp, Adoptable<Gat
   // == [Construction]: make, constructor, adopt, makeRecord, makeNextRecord
 
   /** Make the gate at `begun`, its shell or an item event of its record, which it then receives. Locked, and nothing is fetched or stored.
-   * The leases it builds are attached to `opts.bank` through `friend`.
+   * The leases it builds are attached to `opts.bank` through `friend`, which also carries what its gatings' provings are given of the bank's device.
    * Throws where it refuses `begun`'s record.
    * Internal: the device's bank makes the gate its VaultMinder caches.
    */
@@ -87,7 +83,7 @@ export class Gate extends Thing<GateRecord, ThingScope, GateStamp, Adoptable<Gat
     const { bank } = opts
     const seen = ('eventkind' in begun) ? begun.val : begun
     // A gate's life is its own, so only the bank's scope is checked: a gate of another life of the bank passes.
-    Validator.demandConsistent(StampChecks.bankScope.parse(seen), bank.device.scope, { kind: 'record_conflict' })
+    Validator.demandConsistent(StampChecks.bankScope.parse(seen), bank.scope, { kind: 'record_conflict' })
     const gate = new Gate(super.shellOf(seen), bank, friend)
     if ('eventkind' in begun) { gate.receive(begun) }
     return gate
@@ -196,9 +192,12 @@ export class Gate extends Thing<GateRecord, ThingScope, GateStamp, Adoptable<Gat
     return this
   }
 
-  /** This gate's private verbs, for a gating to call. */
+  /** This gate's private verbs, and what its bank gives a proving, for a gating to call. */
   #gatingFriend(): GateGatingFriend {
+    const { provingDevice, demandEnabled } = this.#friend
     return {
+      provingDevice,
+      demandEnabled,
       unlockByProving: (proved: Proving) => this.#unlockByProving(proved),
       putGate:         (ask: Omit<PutAskDraft<GateRecord>, 'track' | 'banktok'>) => this.#putGate(ask),
     }
@@ -224,8 +223,7 @@ export class Gate extends Thing<GateRecord, ThingScope, GateStamp, Adoptable<Gat
 
   /** Unlock this gate's bank under a lease `proved` builds, citing the revision this gate models, and stow the lease in the deviceDB for every tab. */
   async #unlockByProving(proved: Proving): Promise<this> {
-    const followed = await this.#friend.leaseFollowed(this)
-    const lease    = await proved.buildLease(this.#bank, this, followed)
+    const lease = await this.#friend.leaseByProving(proved, this)
     this.#friend.attachLease(lease)
     return this
   }
@@ -335,7 +333,9 @@ const Checks = Validator.Checkers('bad_record', ({ obj, custom, fn, union }) => 
     gateMakeArgs:   obj({
       begun:  union([GateChecks.shell, SeenChecks.itemEvent]).refine(({ modelkind }) => modelkind === 'gate', Phrases.BegunOfOtherKind),
       opts:   ThingMakeChecks.thingMakeOpts,
-      friend: obj({ leaseFollowed: fn<BankGateFriend['leaseFollowed']>(), attachLease: fn<BankGateFriend['attachLease']>() }),
+      friend: obj({
+        leaseByProving: fn<BankGateFriend['leaseByProving']>(), attachLease: fn<BankGateFriend['attachLease']>(), provingDevice: GateishChecks.provingDevice, demandEnabled: fn<BankGateFriend['demandEnabled']>(),
+      }),
     }),
     makeRecordArgs: obj({ dna: GateChecks.life.extend({ wayins }), found: ThingChecks.thingCited.pick({ revseq: true }) }),
     nextRecordArgs: obj({ cited: GateChecks.live, wayins }),
